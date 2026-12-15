@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>학술 토론 진행 및 청중 평가 플랫폼</title>
+  <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23141414'/%3E%3Crect x='8' y='8' width='48' height='48' rx='12' fill='%23C67C4E'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='Arial, sans-serif' font-size='32' font-weight='800' fill='%23FFFFFF'%3ED%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='42' fill='%23141414'/%3E%3Crect x='22' y='22' width='136' height='136' rx='32' fill='%23C67C4E'/%3E%3Ctext x='90' y='121' text-anchor='middle' font-family='Arial, sans-serif' font-size='90' font-weight='800' fill='%23FFFFFF'%3ED%3C/text%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
@@ -137,6 +139,15 @@
 
   <script>
     const SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbzt37nblAhYz97oRTXcqR0dFmVLfA6hVB1TllH2VkNiZE02jIOASVJ4HXyX1eLmwKlcJQ/exec';
+    const D_MARK_ICON_DATA_URL = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='42' fill='%23141414'/%3E%3Crect x='22' y='22' width='136' height='136' rx='32' fill='%23C67C4E'/%3E%3Ctext x='90' y='121' text-anchor='middle' font-family='Arial, sans-serif' font-size='90' font-weight='800' fill='%23FFFFFF'%3ED%3C/text%3E%3C/svg%3E";
+
+    function applyBrandFavicon() {
+      const linkEl = document.getElementById('dynamic-favicon');
+      if (linkEl) {
+        linkEl.href = D_MARK_ICON_DATA_URL;
+      }
+    }
+    applyBrandFavicon();
 
     window.addEventListener('error', function(event) {
       const appEl = document.getElementById('app');
@@ -193,19 +204,19 @@
         proLabel: '찬성',
         conLabel: '반대',
         stages: [
-          { id: 'ce1', name: '① 입론 (찬성 측)', side: 'pro', speakerRole: '찬성 1·2', durationSec: 180 },
-          { id: 'ce2', name: '② 교차 조사 (반대 → 찬성)', side: 'con', speakerRole: '반대 1·2', durationSec: 120 },
-          { id: 'ce3', name: '③ 입론 (반대 측)', side: 'con', speakerRole: '반대 1·2', durationSec: 180 },
-          { id: 'ce4', name: '④ 교차 조사 (찬성 → 반대)', side: 'pro', speakerRole: '찬성 1·2', durationSec: 120 },
-          { id: 'ce5', name: '⑤ 입론 (찬성 측)', side: 'pro', speakerRole: '찬성 1·2', durationSec: 180 },
-          { id: 'ce6', name: '⑥ 교차 조사 (반대 → 찬성)', side: 'con', speakerRole: '반대 1·2', durationSec: 120 },
-          { id: 'ce7', name: '⑦ 입론 (반대 측)', side: 'con', speakerRole: '반대 1·2', durationSec: 180 },
-          { id: 'ce8', name: '⑧ 교차 조사 (찬성 → 반대)', side: 'pro', speakerRole: '찬성 1·2', durationSec: 120 },
+          { id: 'ce1', name: '입론 (찬성 측)', side: 'pro', speakerRole: '찬성 1', durationSec: 180 },
+          { id: 'ce2', name: '교차 조사 (반대 → 찬성)', side: 'con', speakerRole: '반대 1', durationSec: 120 },
+          { id: 'ce3', name: '입론 (반대 측)', side: 'con', speakerRole: '반대 1', durationSec: 180 },
+          { id: 'ce4', name: '교차 조사 (찬성 → 반대)', side: 'pro', speakerRole: '찬성 2', durationSec: 120 },
+          { id: 'ce5', name: '입론 (찬성 측)', side: 'pro', speakerRole: '찬성 2', durationSec: 180 },
+          { id: 'ce6', name: '교차 조사 (반대 → 찬성)', side: 'con', speakerRole: '반대 2', durationSec: 120 },
+          { id: 'ce7', name: '입론 (반대 측)', side: 'con', speakerRole: '반대 2', durationSec: 180 },
+          { id: 'ce8', name: '교차 조사 (찬성 → 반대)', side: 'pro', speakerRole: '찬성 1', durationSec: 120 },
           { id: 'ce9', name: '협의 시간', side: 'neutral', speakerRole: '양측 공동', durationSec: 120 },
-          { id: 'ce10', name: '⑨ 반박 (반대 측)', side: 'con', speakerRole: '반대 1·2', durationSec: 120 },
-          { id: 'ce11', name: '⑩ 반박 (찬성 측)', side: 'pro', speakerRole: '찬성 1·2', durationSec: 120 },
-          { id: 'ce12', name: '⑪ 반박 (반대 측)', side: 'con', speakerRole: '반대 1·2', durationSec: 120 },
-          { id: 'ce13', name: '⑫ 반박 (찬성 측)', side: 'pro', speakerRole: '찬성 1·2', durationSec: 120 }
+          { id: 'ce10', name: '반박 (반대 측)', side: 'con', speakerRole: '반대 1', durationSec: 120 },
+          { id: 'ce11', name: '반박 (찬성 측)', side: 'pro', speakerRole: '찬성 1', durationSec: 120 },
+          { id: 'ce12', name: '반박 (반대 측)', side: 'con', speakerRole: '반대 2', durationSec: 120 },
+          { id: 'ce13', name: '반박 (찬성 측)', side: 'pro', speakerRole: '찬성 2', durationSec: 120 }
         ]
       },
       ceda: {
@@ -214,9 +225,9 @@
         conLabel: '반대',
         stages: [
           { id: 's1', name: '찬성 측 입론', side: 'pro', speakerRole: '찬성 1', durationSec: 180 },
-          { id: 's2', name: '반대 측 교차조사', side: 'con', speakerRole: '반대 1 (질문)', durationSec: 120 },
+          { id: 's2', name: '반대 측 교차조사', side: 'con', speakerRole: '반대 1', durationSec: 120 },
           { id: 's3', name: '반대 측 입론', side: 'con', speakerRole: '반대 1', durationSec: 180 },
-          { id: 's4', name: '찬성 측 교차조사', side: 'pro', speakerRole: '찬성 1 (질문)', durationSec: 120 },
+          { id: 's4', name: '찬성 측 교차조사', side: 'pro', speakerRole: '찬성 1', durationSec: 120 },
           { id: 's5', name: '반론 및 요약 (찬성)', side: 'pro', speakerRole: '찬성 2', durationSec: 150 },
           { id: 's6', name: '반론 및 최종 발언 (반대)', side: 'con', speakerRole: '반대 2', durationSec: 150 }
         ]
@@ -227,9 +238,9 @@
         conLabel: '반대',
         stages: [
           { id: 'p1', name: '제1입론 (찬성)', side: 'pro', speakerRole: '찬성 1', durationSec: 180 },
-          { id: 'p2', name: '반대 질문 시간', side: 'con', speakerRole: '반대 1 (질문)', durationSec: 120 },
+          { id: 'p2', name: '반대 질문 시간', side: 'con', speakerRole: '반대 1', durationSec: 120 },
           { id: 'p3', name: '제1입론 (반대)', side: 'con', speakerRole: '반대 1', durationSec: 180 },
-          { id: 'p4', name: '찬성 질문 시간', side: 'pro', speakerRole: '찬성 1 (질문)', durationSec: 120 },
+          { id: 'p4', name: '찬성 질문 시간', side: 'pro', speakerRole: '찬성 1', durationSec: 120 },
           { id: 'p5', name: '최종 변론 (찬성)', side: 'pro', speakerRole: '찬성 2', durationSec: 120 },
           { id: 'p6', name: '최종 변론 (반대)', side: 'con', speakerRole: '반대 2', durationSec: 120 }
         ]
@@ -364,7 +375,7 @@
       idChecked: false,
       idCheckMessage: '',
       idAvailable: false,
-      authBusyAction: '', // '', 'checkId', 'login', 'register', 'forgot'
+      authBusyAction: '',
       schoolSuggestions: [],
       forgotSchoolSuggestions: [],
       schoolSearching: false,
@@ -381,6 +392,7 @@
       activeRoomTab: 'timer',
       showDebateEndModal: false,
       syncingReport: false,
+      syncingRooms: false,
       toast: ''
     };
 
@@ -404,15 +416,140 @@
       return loadJSON(STORAGE_KEYS.ROOMS, []);
     }
 
+    function normalizeRoomObj(raw) {
+      if (!raw || !raw.id) return null;
+      const presetKey = raw.preset && PRESETS[raw.preset] ? raw.preset : 'cross_examination';
+      const fallbackStages = JSON.parse(JSON.stringify(PRESETS[presetKey].stages));
+      const stages = Array.isArray(raw.stages) && raw.stages.length > 0 ? raw.stages : fallbackStages;
+      return {
+        id: String(raw.id),
+        title: String(raw.title || '제목 없는 토론 방'),
+        motion: String(raw.motion || '토론 논제를 입력해 주세요.'),
+        preset: presetKey,
+        proLabel: String(raw.proLabel || '찬성'),
+        conLabel: String(raw.conLabel || '반대'),
+        moderator: String(raw.moderator || ''),
+        proSpeakers: Array.isArray(raw.proSpeakers) ? raw.proSpeakers : ['찬성 1', '찬성 2'],
+        conSpeakers: Array.isArray(raw.conSpeakers) ? raw.conSpeakers : ['반대 1', '반대 2'],
+        stages,
+        currentStageIdx: Math.min(Math.max(0, Number(raw.currentStageIdx) || 0), stages.length - 1),
+        remainingSec: Number.isFinite(Number(raw.remainingSec)) ? Number(raw.remainingSec) : stages[0].durationSec,
+        isRunning: Boolean(raw.isRunning),
+        elapsedTotalSec: Number(raw.elapsedTotalSec) || 0,
+        ownerId: String(raw.ownerId || ''),
+        coAdmins: Array.isArray(raw.coAdmins) ? raw.coAdmins.map(x => String(x)) : [],
+        preVotes: raw.preVotes && typeof raw.preVotes === 'object' ? raw.preVotes : {},
+        postVotes: raw.postVotes && typeof raw.postVotes === 'object' ? raw.postVotes : {},
+        qrVisible: raw.qrVisible === false ? false : true,
+        debateEnded: Boolean(raw.debateEnded),
+        updatedAt: raw.updatedAt || new Date().toISOString()
+      };
+    }
+
+    function mergeRoomRecords(localRoom, remoteRoom) {
+      const a = normalizeRoomObj(localRoom);
+      const b = normalizeRoomObj(remoteRoom);
+      if (!a) return b;
+      if (!b) return a;
+
+      const aTime = Date.parse(a.updatedAt || 0) || 0;
+      const bTime = Date.parse(b.updatedAt || 0) || 0;
+      const newer = bTime > aTime ? b : a;
+      const older = bTime > aTime ? a : b;
+
+      const mergedCoAdmins = Array.from(new Set([
+        ...(a.coAdmins || []),
+        ...(b.coAdmins || [])
+      ].filter(Boolean)));
+
+      return {
+        ...older,
+        ...newer,
+        ownerId: newer.ownerId || older.ownerId,
+        coAdmins: mergedCoAdmins,
+        preVotes: { ...(older.preVotes || {}), ...(newer.preVotes || {}) },
+        postVotes: { ...(older.postVotes || {}), ...(newer.postVotes || {}) },
+        updatedAt: new Date(Math.max(aTime, bTime)).toISOString()
+      };
+    }
+
+    async function syncRoomToSheet(roomObj) {
+      if (!SHEET_API_URL || !roomObj || !roomObj.id) return;
+      const clean = normalizeRoomObj(roomObj);
+      try {
+        await fetch(SHEET_API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            type: 'syncRoom',
+            roomId: clean.id,
+            ownerId: clean.ownerId,
+            coAdmins: clean.coAdmins,
+            room: clean
+          })
+        });
+      } catch {}
+    }
+
     function updateRoom(roomId, updater) {
       const rooms = getRooms();
       const idx = rooms.findIndex(r => r.id === roomId);
       if (idx === -1) return null;
-      const updated = typeof updater === 'function' ? updater({ ...rooms[idx] }) : { ...rooms[idx], ...updater };
-      updated.updatedAt = new Date().toISOString();
+      const base = normalizeRoomObj(rooms[idx]);
+      const nextRaw = typeof updater === 'function' ? updater({ ...base }) : { ...base, ...updater };
+      const updated = normalizeRoomObj({
+        ...nextRaw,
+        updatedAt: new Date().toISOString()
+      });
       rooms[idx] = updated;
       saveJSON(STORAGE_KEYS.ROOMS, rooms);
+      syncRoomToSheet(updated);
       return updated;
+    }
+
+    async function syncRoomsForUser(userId, silent = true) {
+      if (!SHEET_API_URL || !userId) return getRooms();
+      if (!silent) {
+        state.syncingRooms = true;
+        render();
+      }
+      const localRooms = getRooms().map(normalizeRoomObj).filter(Boolean);
+      const roomMap = new Map();
+      localRooms.forEach(r => roomMap.set(r.id, r));
+
+      try {
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 2500);
+        const url = `${SHEET_API_URL}?mode=rooms&userId=${encodeURIComponent(userId)}`;
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(tid);
+        if (res.ok) {
+          const data = await res.json();
+          const remoteList = Array.isArray(data?.rooms)
+            ? data.rooms
+            : (data?.room ? [data.room] : []);
+          remoteList.forEach(rawRemote => {
+            const norm = normalizeRoomObj(rawRemote);
+            if (!norm) return;
+            const prev = roomMap.get(norm.id);
+            roomMap.set(norm.id, prev ? mergeRoomRecords(prev, norm) : norm);
+          });
+        }
+      } catch {}
+
+      const mergedList = Array.from(roomMap.values()).sort((a, b) => {
+        return (Date.parse(b.updatedAt || 0) || 0) - (Date.parse(a.updatedAt || 0) || 0);
+      });
+      saveJSON(STORAGE_KEYS.ROOMS, mergedList);
+
+      // 내 소유/관리 방 중 시트에 없었을 수 있는 방은 백그라운드 동기화
+      mergedList
+        .filter(r => r.ownerId === userId || (r.coAdmins || []).includes(userId))
+        .forEach(r => syncRoomToSheet(r));
+
+      state.syncingRooms = false;
+      return mergedList;
     }
 
     function getCachedUsers() {
@@ -473,11 +610,24 @@
         if (res.ok) {
           const data = await res.json();
           if (data && data.ok) {
-            updateRoom(roomId, r => ({
-              ...r,
-              preVotes: { ...(r.preVotes || {}), ...(data.preVotes || {}) },
-              postVotes: { ...(r.postVotes || {}), ...(data.postVotes || {}) }
-            }));
+            const rooms = getRooms();
+            const idx = rooms.findIndex(r => r.id === roomId);
+            if (idx !== -1) {
+              const merged = mergeRoomRecords(rooms[idx], {
+                ...(data.room || {}),
+                id: roomId,
+                preVotes: data.preVotes || {},
+                postVotes: data.postVotes || {}
+              });
+              rooms[idx] = merged;
+              saveJSON(STORAGE_KEYS.ROOMS, rooms);
+            } else if (data.room) {
+              const norm = normalizeRoomObj(data.room);
+              if (norm) {
+                rooms.unshift(norm);
+                saveJSON(STORAGE_KEYS.ROOMS, rooms);
+              }
+            }
           }
         }
       } catch {}
@@ -736,6 +886,15 @@
       };
     }
 
+    function renderBrandLogoButton(targetAction, titleAttr = '내 토론 방 목록으로 이동') {
+      return `
+        <button type="button" onclick="${targetAction}" title="${escapeHtml(titleAttr)}" aria-label="${escapeHtml(titleAttr)}"
+          class="w-9 h-9 rounded-xl brand-accent flex items-center justify-center font-extrabold text-sm shrink-0 hover:opacity-95 transition">
+          D
+        </button>
+      `;
+    }
+
     function renderSchoolDropdownHtml(list, mode) {
       const query = mode === 'reg' ? state.regForm.school : state.forgotForm.school;
       if (!query || query.trim().length < 2) return '';
@@ -780,7 +939,7 @@
         <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1] w-full overflow-x-hidden">
           <header class="brand-dark px-4 sm:px-6 py-4 flex items-center justify-between border-b border-neutral-800">
             <div class="flex items-center gap-3 min-w-0">
-              <div class="w-9 h-9 rounded-xl brand-accent flex items-center justify-center font-bold text-sm shrink-0">D</div>
+              ${renderBrandLogoButton('handleTopLogoClick()', '내 토론 방 목록')}
               <div class="min-w-0">
                 <div class="text-xs uppercase tracking-widest text-neutral-400 truncate">Debate &amp; Audience Platform</div>
                 <div class="text-sm sm:text-base font-bold tracking-tight text-white truncate">학술 토론 진행 및 청중 평가 시스템</div>
@@ -932,7 +1091,7 @@
           </main>
 
           <footer class="px-4 sm:px-6 py-4 text-center text-xs text-neutral-500 border-t border-[#E7E1DA] bg-white/70">
-            계정 및 투표 데이터는 구글 시트 및 브라우저 저장소에 자동 동기화됩니다.
+            계정, 토론 방 및 투표 데이터는 구글 시트 및 브라우저 저장소에 동기화됩니다.
           </footer>
         </div>
         ${state.showForgotModal ? renderForgotModal() : ''}
@@ -1002,14 +1161,19 @@
         state.view = 'auth';
         return renderAuth();
       }
+      const uid = String(user.id || '').trim().toLowerCase();
       const allRooms = getRooms();
-      const myRooms = allRooms.filter(r => r.ownerId === user.id || (r.coAdmins || []).includes(user.id));
+      const myRooms = allRooms.filter(r => {
+        const ownerMatch = String(r.ownerId || '').trim().toLowerCase() === uid;
+        const coAdminMatch = (r.coAdmins || []).some(cid => String(cid || '').trim().toLowerCase() === uid);
+        return ownerMatch || coAdminMatch;
+      });
 
       return `
         <div class="min-h-screen flex flex-col bg-[#F6F4F1] w-full overflow-x-hidden">
           <header class="brand-dark px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800">
             <div class="flex items-center gap-3 min-w-0">
-              <div class="w-9 h-9 rounded-xl brand-accent flex items-center justify-center font-bold text-sm shrink-0">D</div>
+              ${renderBrandLogoButton('goDashboard()', '내 토론 방 목록')}
               <div class="min-w-0">
                 <div class="text-xs text-neutral-400 truncate">${escapeHtml(user.school)}</div>
                 <div class="text-sm sm:text-base font-bold text-white truncate">
@@ -1018,6 +1182,10 @@
               </div>
             </div>
             <div class="flex items-center gap-2">
+              <button type="button" onclick="refreshDashboardRooms()" ${state.syncingRooms ? 'disabled' : ''}
+                class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-neutral-200 whitespace-nowrap">
+                ${state.syncingRooms ? '⏳ 동기화 중...' : '목록 새로고침'}
+              </button>
               <button type="button" onclick="createNewRoom()" class="px-3.5 py-2 rounded-xl brand-accent text-xs sm:text-sm font-semibold shadow-sm whitespace-nowrap">
                 + 새 토론 방 만들기
               </button>
@@ -1032,7 +1200,7 @@
               <div>
                 <h1 class="text-xl sm:text-2xl font-bold text-neutral-900">내 토론 방 목록</h1>
                 <p class="text-xs sm:text-sm text-neutral-600 mt-1">
-                  내가 개설했거나 공동 관리자로 초대된 토론 방만 표시됩니다. 모든 수정 사항은 자동 저장됩니다.
+                  내가 개설했거나 공동 관리자로 초대된 토론 방만 표시됩니다. 기기 간 계정 동기화를 지원합니다.
                 </p>
               </div>
               <div class="text-xs font-semibold px-3.5 py-1.5 rounded-full bg-white border border-[#E7E1DA] text-neutral-700 self-start sm:self-auto">
@@ -1052,7 +1220,7 @@
               <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 ${myRooms.map(r => {
                   const stats = computeStats(r);
-                  const isOwner = r.ownerId === user.id;
+                  const isOwner = String(r.ownerId || '').trim().toLowerCase() === uid;
                   return `
                     <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 flex flex-col justify-between hover:border-[#C67C4E] transition">
                       <div>
@@ -1120,6 +1288,7 @@
         <div class="min-h-screen flex flex-col bg-[#F6F4F1] w-full overflow-x-hidden">
           <header class="brand-dark px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800">
             <div class="flex items-center gap-2.5 min-w-0">
+              ${renderBrandLogoButton('goDashboard()', '내 토론 방 목록으로 돌아가기')}
               <button type="button" onclick="goDashboard()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white shrink-0">
                 ← 목록
               </button>
@@ -1410,7 +1579,7 @@
               <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-3">
                 <h2 class="text-base font-bold text-neutral-900">3. 공동 관리자 초대</h2>
                 <p class="text-xs text-neutral-600">
-                  함께 진행할 동료 교사 또는 학생 운영진의 <strong>아이디</strong>를 입력해 초대합니다. (구글 시트에 등록된 회원 아이디도 함께 조회됩니다.)
+                  함께 진행할 동료 교사 또는 학생 운영진의 <strong>아이디</strong>를 입력해 초대합니다. 초대 정보는 구글 시트에 동기화되어 PC와 모바일 모두에서 확인됩니다.
                 </p>
                 <div class="flex gap-2">
                   <input type="text" value="${escapeHtml(state.coAdminInput)}"
@@ -1469,7 +1638,7 @@
                     <label class="block text-[10px] text-neutral-400 mb-0.5">단계 이름</label>
                     <input type="text" value="${escapeHtml(st.name)}"
                       oninput="updateStageField('${room.id}', ${idx}, 'name', this.value)"
-                      placeholder="예: ① 입론 (찬성 측)"
+                      placeholder="예: 입론 (찬성 측)"
                       class="w-full px-3 py-1.5 rounded-lg border border-[#DDD5CC] bg-white text-xs font-semibold" />
                   </div>
 
@@ -1484,10 +1653,10 @@
                   </div>
 
                   <div class="md:col-span-3">
-                    <label class="block text-[10px] text-neutral-400 mb-0.5">발언자 역할 (예: 찬성 1·2)</label>
+                    <label class="block text-[10px] text-neutral-400 mb-0.5">발언자 역할 (예: 찬성 1)</label>
                     <input type="text" value="${escapeHtml(st.speakerRole || '')}"
                       oninput="updateStageField('${room.id}', ${idx}, 'speakerRole', this.value)"
-                      placeholder="예: 찬성 1·2"
+                      placeholder="예: 찬성 1"
                       class="w-full px-3 py-1.5 rounded-lg border border-[#DDD5CC] bg-white text-xs" />
                   </div>
 
@@ -1705,7 +1874,10 @@
         return `
           <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1] w-full overflow-x-hidden">
             <header class="brand-dark px-4 sm:px-5 py-4 flex items-center justify-between gap-2">
-              <div class="text-sm font-bold text-white truncate">청중 토론 참여 입장</div>
+              <div class="flex items-center gap-2.5 min-w-0">
+                ${renderBrandLogoButton('handleTopLogoClick()', '내 토론 방 목록')}
+                <div class="text-sm font-bold text-white truncate">청중 토론 참여 입장</div>
+              </div>
               ${isAdminSession ? `
                 <button type="button" onclick="exitAudienceToRoom('${room.id}')" class="text-xs text-[#E5A982] font-semibold whitespace-nowrap">
                   관리자 화면으로 돌아가기
@@ -1755,9 +1927,12 @@
       return `
         <div class="min-h-screen flex flex-col bg-[#F6F4F1] w-full overflow-x-hidden">
           <header class="brand-dark px-4 sm:px-5 py-4 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="text-xs text-neutral-400 truncate">청중 참여 중 · ${escapeHtml(state.audienceStudent.studentId)} ${escapeHtml(state.audienceStudent.studentName)}</div>
-              <div class="text-sm font-bold text-white truncate">“${escapeHtml(room.motion)}”</div>
+            <div class="flex items-center gap-2.5 min-w-0">
+              ${renderBrandLogoButton('handleTopLogoClick()', '내 토론 방 목록')}
+              <div class="min-w-0">
+                <div class="text-xs text-neutral-400 truncate">청중 참여 중 · ${escapeHtml(state.audienceStudent.studentId)} ${escapeHtml(state.audienceStudent.studentName)}</div>
+                <div class="text-sm font-bold text-white truncate">“${escapeHtml(room.motion)}”</div>
+              </div>
             </div>
             <button type="button" onclick="audienceLogout()" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs text-neutral-200 whitespace-nowrap shrink-0">
               다른 학번 입력
@@ -1838,6 +2013,17 @@
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
     }
+
+    window.handleTopLogoClick = function() {
+      const user = getCurrentUser();
+      if (user) {
+        goDashboard();
+      } else {
+        state.view = 'auth';
+        state.authTab = 'login';
+        render();
+      }
+    };
 
     window.setAuthTab = function(tab) {
       state.authTab = tab;
@@ -1985,6 +2171,7 @@
       state.showRegPassword = false;
       state.authBusyAction = '';
       state.view = 'dashboard';
+      await syncRoomsForUser(newUser.id, true);
       showToast(`${nameVal} 님, 회원가입이 완료되었습니다.`);
     };
 
@@ -2001,14 +2188,16 @@
       const users = cachedFound ? getCachedUsers() : await fetchSheetUsers(1800);
       const found = cachedFound || users.find(u => u.id === idVal && u.password === pwVal);
 
-      state.authBusyAction = '';
       if (!found) {
+        state.authBusyAction = '';
         showToast('아이디 또는 비밀번호가 일치하지 않습니다.');
         return;
       }
 
       saveJSON(STORAGE_KEYS.SESSION, found);
+      await syncRoomsForUser(found.id, true);
       state.loginForm = { id: '', pw: '' };
+      state.authBusyAction = '';
       state.view = 'dashboard';
       showToast(`${found.name} 님으로 로그인되었습니다.`);
     };
@@ -2061,11 +2250,18 @@
       render();
     };
 
+    window.refreshDashboardRooms = async function() {
+      const user = getCurrentUser();
+      if (!user) return;
+      await syncRoomsForUser(user.id, false);
+      showToast('토론 방 목록을 동기화했습니다.');
+    };
+
     window.createNewRoom = function() {
       const user = getCurrentUser();
       if (!user) return;
       const rooms = getRooms();
-      const newRoom = {
+      const newRoom = normalizeRoomObj({
         id: 'room-' + Date.now().toString(36),
         title: `새 토론 방 (${rooms.length + 1})`,
         motion: '새로운 토론 논제를 입력해 주세요.',
@@ -2087,9 +2283,10 @@
         qrVisible: true,
         debateEnded: false,
         updatedAt: new Date().toISOString()
-      };
+      });
       rooms.unshift(newRoom);
       saveJSON(STORAGE_KEYS.ROOMS, rooms);
+      syncRoomToSheet(newRoom);
       state.selectedRoomId = newRoom.id;
       state.activeRoomTab = 'settings';
       state.view = 'room';
@@ -2099,6 +2296,7 @@
     window.deleteRoom = function(roomId) {
       const rooms = getRooms().filter(r => r.id !== roomId);
       saveJSON(STORAGE_KEYS.ROOMS, rooms);
+      postVoteToSheet({ type: 'deleteRoom', roomId });
       if (state.selectedRoomId === roomId) {
         state.selectedRoomId = null;
         state.view = 'dashboard';
@@ -2114,9 +2312,14 @@
       syncRoomVotesFromSheet(roomId, true);
     };
 
-    window.goDashboard = function() {
+    window.goDashboard = async function() {
       state.view = 'dashboard';
       render();
+      const user = getCurrentUser();
+      if (user) {
+        await syncRoomsForUser(user.id, true);
+        if (state.view === 'dashboard') render();
+      }
     };
 
     window.setRoomTab = function(tab) {
@@ -2335,26 +2538,35 @@
       const targetId = (state.coAdminInput || '').trim();
       if (!targetId) return;
       const users = await fetchSheetUsers(1800);
-      const exists = users.some(u => u.id.toLowerCase() === targetId.toLowerCase());
-      if (!exists) {
+      const matchedUser = users.find(u => u.id.toLowerCase() === targetId.toLowerCase());
+      if (!matchedUser) {
         state.coAdminFeedback = `'${targetId}' 계정을 찾을 수 없습니다. 먼저 회원가입한 아이디인지 확인해 주세요.`;
         render();
         return;
       }
+      const canonicalId = matchedUser.id;
       const room = getRooms().find(r => r.id === roomId);
-      if (room.ownerId === targetId || (room.coAdmins || []).includes(targetId)) {
+      if (
+        String(room.ownerId || '').toLowerCase() === canonicalId.toLowerCase() ||
+        (room.coAdmins || []).some(id => String(id || '').toLowerCase() === canonicalId.toLowerCase())
+      ) {
         state.coAdminFeedback = '이미 관리자로 지정된 아이디입니다.';
         render();
         return;
       }
-      updateRoom(roomId, r => ({ ...r, coAdmins: [...(r.coAdmins || []), targetId] }));
+      const updated = updateRoom(roomId, r => ({ ...r, coAdmins: [...(r.coAdmins || []), canonicalId] }));
+      if (updated) await syncRoomToSheet(updated);
       state.coAdminInput = '';
-      state.coAdminFeedback = `'${targetId}' 님이 공동 관리자로 추가되었습니다.`;
+      state.coAdminFeedback = `'${canonicalId}' 님이 공동 관리자로 추가되었습니다.`;
       render();
     };
 
-    window.removeCoAdmin = function(roomId, targetId) {
-      updateRoom(roomId, r => ({ ...r, coAdmins: (r.coAdmins || []).filter(id => id !== targetId) }));
+    window.removeCoAdmin = async function(roomId, targetId) {
+      const updated = updateRoom(roomId, r => ({
+        ...r,
+        coAdmins: (r.coAdmins || []).filter(id => id !== targetId)
+      }));
+      if (updated) await syncRoomToSheet(updated);
       render();
     };
 
@@ -2517,6 +2729,7 @@
     };
 
     function render() {
+      applyBrandFavicon();
       const root = document.getElementById('app');
       if (!root) return;
       let html = '';
@@ -2552,11 +2765,16 @@
     }
 
     render();
-    if (state.view === 'auth') {
-      fetchSheetUsers(1800).then(() => {
+    (async function initBackgroundSync() {
+      const currentUser = getCurrentUser();
+      if (currentUser) {
+        await syncRoomsForUser(currentUser.id, true);
+        if (state.view === 'dashboard') render();
+      } else if (state.view === 'auth') {
+        await fetchSheetUsers(1800);
         if (state.view === 'auth' && !state.authBusyAction) render();
-      });
-    }
+      }
+    })();
   </script>
 </body>
 </html>
