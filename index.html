@@ -1,0 +1,2341 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>학술 토론 진행 및 청중 평가 플랫폼</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* Tailwind CDN 미로딩 대비 기본 레이아웃 폴백 */
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F6F4F1;
+      color: #1A1918;
+      line-height: 1.5;
+    }
+    .min-h-screen { min-height: 100vh; }
+    .flex { display: flex; }
+    .flex-1 { flex: 1 1 0%; }
+    .flex-col { flex-direction: column; }
+    .flex-wrap { flex-wrap: wrap; }
+    .items-center { align-items: center; }
+    .items-end { align-items: flex-end; }
+    .items-start { align-items: flex-start; }
+    .justify-center { justify-content: center; }
+    .justify-between { justify-content: space-between; }
+    .grid { display: grid; }
+    .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gap-1\.5 { gap: 0.375rem; }
+    .gap-2 { gap: 0.5rem; }
+    .gap-2\.5 { gap: 0.625rem; }
+    .gap-3 { gap: 0.75rem; }
+    .gap-4 { gap: 1rem; }
+    .gap-5 { gap: 1.25rem; }
+    .gap-6 { gap: 1.5rem; }
+    .space-y-2 > * + * { margin-top: 0.5rem; }
+    .space-y-2\.5 > * + * { margin-top: 0.625rem; }
+    .space-y-3 > * + * { margin-top: 0.75rem; }
+    .space-y-4 > * + * { margin-top: 1rem; }
+    .space-y-5 > * + * { margin-top: 1.25rem; }
+    .space-y-6 > * + * { margin-top: 1.5rem; }
+    .w-full { width: 100%; }
+    .max-w-md { max-width: 28rem; }
+    .max-w-lg { max-width: 32rem; }
+    .max-w-xl { max-width: 36rem; }
+    .max-w-4xl { max-width: 56rem; }
+    .max-w-6xl { max-width: 72rem; }
+    .max-w-7xl { max-width: 80rem; }
+    .mx-auto { margin-left: auto; margin-right: auto; }
+    .p-3 { padding: 0.75rem; }
+    .p-4 { padding: 1rem; }
+    .p-5 { padding: 1.25rem; }
+    .p-6 { padding: 1.5rem; }
+    .p-7 { padding: 1.75rem; }
+    .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+    .px-4 { padding-left: 1rem; padding-right: 1rem; }
+    .px-6 { padding-left: 1.5rem; padding-right: 1.5rem; }
+    .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+    .py-2\.5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+    .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+    .py-3\.5 { padding-top: 0.875rem; padding-bottom: 0.875rem; }
+    .py-4 { padding-top: 1rem; padding-bottom: 1rem; }
+    .rounded-xl { border-radius: 0.75rem; }
+    .rounded-2xl { border-radius: 1rem; }
+    .rounded-3xl { border-radius: 1.5rem; }
+    .rounded-full { border-radius: 9999px; }
+    .border { border: 1px solid #DDD5CC; }
+    .bg-white { background-color: #FFFFFF; }
+    .text-white { color: #FFFFFF; }
+    .text-center { text-align: center; }
+    .text-left { text-align: left; }
+    .font-medium { font-weight: 500; }
+    .font-semibold { font-weight: 600; }
+    .font-bold { font-weight: 700; }
+    .font-extrabold { font-weight: 800; }
+    .text-xs { font-size: 0.75rem; }
+    .text-sm { font-size: 0.875rem; }
+    .text-base { font-size: 1rem; }
+    .text-lg { font-size: 1.125rem; }
+    .text-xl { font-size: 1.25rem; }
+    .text-2xl { font-size: 1.5rem; }
+    .fixed { position: fixed; }
+    .inset-0 { top: 0; right: 0; bottom: 0; left: 0; }
+    .z-50 { z-index: 50; }
+    .overflow-hidden { overflow: hidden; }
+    .overflow-x-auto { overflow-x: auto; }
+    .overflow-y-auto { overflow-y: auto; }
+    .whitespace-nowrap { white-space: nowrap; }
+    .brand-dark { background-color: #141414; color: #FFFFFF; }
+    .brand-accent { background-color: #C67C4E; color: #FFFFFF; }
+    .brand-accent:hover { background-color: #B16B40; }
+    .brand-soft { background-color: #F4ECE6; color: #9C5A32; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #D6CFC7; border-radius: 9999px; }
+    button, input, textarea, select { font-family: inherit; }
+    button { cursor: pointer; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <div id="app">
+    <div style="padding: 32px; text-align: center; font-size: 14px; color: #555;">
+      화면을 불러오는 중입니다...
+    </div>
+  </div>
+
+  <script>
+    window.addEventListener('error', function(event) {
+      const appEl = document.getElementById('app');
+      if (appEl && (!appEl.innerHTML.trim() || appEl.innerHTML.includes('화면을 불러오는 중입니다'))) {
+        appEl.innerHTML = `
+          <div style="max-width:480px;margin:48px auto;background:#fff;border:1px solid #ddd;border-radius:16px;padding:24px;">
+            <h2 style="margin:0 0 8px;font-size:18px;">화면 표시 중 오류가 발생했습니다</h2>
+            <p style="margin:0 0 12px;font-size:13px;color:#555;">${String(event.message || '알 수 없는 오류')}</p>
+            <button onclick="location.reload()" style="padding:10px 16px;border:none;border-radius:10px;background:#C67C4E;color:#fff;font-weight:700;">새로고침</button>
+          </div>
+        `;
+      }
+    });
+
+    const STORAGE_KEYS = {
+      USERS: 'debate_platform_users_v3',
+      SESSION: 'debate_platform_session_v3',
+      ROOMS: 'debate_platform_rooms_v3'
+    };
+
+    const SAMPLE_SCHOOLS = [
+      { name: '칠원고등학교', region: '경상남도 함안군 칠원읍 칠원로 120' },
+      { name: '칠원중학교', region: '경상남도 함안군 칠원읍 칠원로 105' },
+      { name: '함안고등학교', region: '경상남도 함안군 가야읍 가야로 320' },
+      { name: '창원경일고등학교', region: '경상남도 창원시 성산구 충혼로 140' },
+      { name: '창원경일여자고등학교', region: '경상남도 창원시 성산구 충혼로 152' },
+      { name: '경일고등학교', region: '경상북도 경산시 하양읍 대학로 280' },
+      { name: '경일여자고등학교', region: '대구광역시 남구 대명로 180' },
+      { name: '경일중학교', region: '경상남도 창원시 마산회원구 내서읍 삼계로 90' },
+      { name: '경일초등학교', region: '서울특별시 성동구 성수이로 65' },
+      { name: '마산고등학교', region: '경상남도 창원시 마산합포구 해운동 1길 25' },
+      { name: '창원중앙고등학교', region: '경상남도 창원시 의창구 원이대로 450' },
+      { name: '창원고등학교', region: '경상남도 창원시 의창구 창이대로 210' },
+      { name: '창원남고등학교', region: '경상남도 창원시 성산구 상남로 88' },
+      { name: '창원문성고등학교', region: '경상남도 창원시 의창구 북면 천주로 310' },
+      { name: '진해고등학교', region: '경상남도 창원시 진해구 충장로 190' },
+      { name: '김해고등학교', region: '경상남도 김해시 김해대로 2540' },
+      { name: '진주동명고등학교', region: '경상남도 진주시 진양호로 520' },
+      { name: '서울고등학교', region: '서울특별시 서초구 반포대로 160' },
+      { name: '경기고등학교', region: '서울특별시 강남구 영동대로 643' },
+      { name: '한성과학고등학교', region: '서울특별시 서대문구 북아현로 140' },
+      { name: '부산국제고등학교', region: '부산광역시 해운대구 좌동순환로 433' },
+      { name: '대구과학고등학교', region: '대구광역시 북구 태전로 145' },
+      { name: '인천하늘고등학교', region: '인천광역시 중구 영종대로 277' },
+      { name: '대전대신고등학교', region: '대전광역시 서구 갈마로 112' },
+      { name: '광주숭일고등학교', region: '광주광역시 남구 서문대로 700' },
+      { name: '울산학성고등학교', region: '울산광역시 중구 학성로 125' },
+      { name: '세종고등학교', region: '세종특별자치시 보람동로 90' }
+    ];
+
+    const PRESETS = {
+      ceda: {
+        label: 'CEDA 교차조사형',
+        proLabel: '찬성',
+        conLabel: '반대',
+        stages: [
+          { id: 's1', name: '찬성 측 입론', side: 'pro', speakerRole: '찬성 1', durationSec: 180 },
+          { id: 's2', name: '반대 측 교차조사', side: 'con', speakerRole: '반대 1 (질문)', durationSec: 120 },
+          { id: 's3', name: '반대 측 입론', side: 'con', speakerRole: '반대 1', durationSec: 180 },
+          { id: 's4', name: '찬성 측 교차조사', side: 'pro', speakerRole: '찬성 1 (질문)', durationSec: 120 },
+          { id: 's5', name: '반론 및 요약 (찬성)', side: 'pro', speakerRole: '찬성 2', durationSec: 150 },
+          { id: 's6', name: '반론 및 최종 발언 (반대)', side: 'con', speakerRole: '반대 2', durationSec: 150 }
+        ]
+      },
+      popper: {
+        label: '칼 포퍼식 토론',
+        proLabel: '찬성',
+        conLabel: '반대',
+        stages: [
+          { id: 'p1', name: '제1입론 (찬성)', side: 'pro', speakerRole: '찬성 1', durationSec: 180 },
+          { id: 'p2', name: '반대 질문 시간', side: 'con', speakerRole: '반대 1 (질문)', durationSec: 120 },
+          { id: 'p3', name: '제1입론 (반대)', side: 'con', speakerRole: '반대 1', durationSec: 180 },
+          { id: 'p4', name: '찬성 질문 시간', side: 'pro', speakerRole: '찬성 1 (질문)', durationSec: 120 },
+          { id: 'p5', name: '최종 변론 (찬성)', side: 'pro', speakerRole: '찬성 2', durationSec: 120 },
+          { id: 'p6', name: '최종 변론 (반대)', side: 'con', speakerRole: '반대 2', durationSec: 120 }
+        ]
+      },
+      class_quick: {
+        label: '수업 약식 찬반 토론',
+        proLabel: '찬성',
+        conLabel: '반대',
+        stages: [
+          { id: 'q1', name: '찬성 측 주장 펼치기', side: 'pro', speakerRole: '찬성 1', durationSec: 120 },
+          { id: 'q2', name: '반대 측 주장 펼치기', side: 'con', speakerRole: '반대 1', durationSec: 120 },
+          { id: 'q3', name: '자유 반론 (찬성)', side: 'pro', speakerRole: '찬성 1', durationSec: 90 },
+          { id: 'q4', name: '자유 반론 (반대)', side: 'con', speakerRole: '반대 1', durationSec: 90 }
+        ]
+      },
+      lincoln_douglas: {
+        label: '링컨-더글러스 (1:1 가치토론)',
+        proLabel: '긍정(찬성)',
+        conLabel: '부정(반대)',
+        stages: [
+          { id: 'ld1', name: '긍정 측 입론', side: 'pro', speakerRole: '긍정 1', durationSec: 180 },
+          { id: 'ld2', name: '부정 측 교차질의', side: 'con', speakerRole: '부정 1', durationSec: 90 },
+          { id: 'ld3', name: '부정 측 입론 및 반박', side: 'con', speakerRole: '부정 1', durationSec: 210 },
+          { id: 'ld4', name: '긍정 측 교차질의', side: 'pro', speakerRole: '긍정 1', durationSec: 90 },
+          { id: 'ld5', name: '긍정 측 최종 반박', side: 'pro', speakerRole: '긍정 1', durationSec: 120 },
+          { id: 'ld6', name: '부정 측 최종 정리', side: 'con', speakerRole: '부정 1', durationSec: 120 }
+        ]
+      },
+      jury_trial: {
+        label: '배심원형 모의토론',
+        proLabel: '원고/찬성',
+        conLabel: '피고/반대',
+        stages: [
+          { id: 'jt1', name: '사회자 논제 개시', side: 'neutral', speakerRole: '사회자', durationSec: 60 },
+          { id: 'jt2', name: '찬성 측 모두진술', side: 'pro', speakerRole: '찬성 1', durationSec: 150 },
+          { id: 'jt3', name: '반대 측 모두진술', side: 'con', speakerRole: '반대 1', durationSec: 150 },
+          { id: 'jt4', name: '상호 핵심 쟁점 공방', side: 'neutral', speakerRole: '양측 공동', durationSec: 240 },
+          { id: 'jt5', name: '찬성 측 최후 변론', side: 'pro', speakerRole: '찬성 2', durationSec: 90 },
+          { id: 'jt6', name: '반대 측 최후 변론', side: 'con', speakerRole: '반대 2', durationSec: 90 }
+        ]
+      },
+      custom: {
+        label: '사용자 자율 구성 (직접 만들기)',
+        proLabel: '찬성',
+        conLabel: '반대',
+        stages: [
+          { id: 'c1', name: '1단계 발언', side: 'pro', speakerRole: '발언자 1', durationSec: 120 },
+          { id: 'c2', name: '2단계 발언', side: 'con', speakerRole: '발언자 2', durationSec: 120 }
+        ]
+      }
+    };
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function saveJSON(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch {}
+    }
+
+    function seedInitialData() {
+      const users = loadJSON(STORAGE_KEYS.USERS, null);
+      if (!users) {
+        saveJSON(STORAGE_KEYS.USERS, [
+          {
+            id: 'teacher01',
+            password: 'cw0710',
+            name: '박영롱',
+            school: '칠원고등학교 (경상남도 함안군 칠원읍 칠원로 120)',
+            role: 'teacher'
+          },
+          {
+            id: 'student_lead',
+            password: 'cw0710',
+            name: '김민준',
+            school: '칠원고등학교 (경상남도 함안군 칠원읍 칠원로 120)',
+            role: 'student'
+          }
+        ]);
+      }
+
+      const rooms = loadJSON(STORAGE_KEYS.ROOMS, null);
+      if (!rooms) {
+        saveJSON(STORAGE_KEYS.ROOMS, [
+          {
+            id: 'room-101',
+            title: '1학년 국어 토론 · 디지털 교과서 전면 도입',
+            motion: '고등학교 국어 수업에서 종이 교과서 대신 디지털 교과서를 전면 도입해야 한다.',
+            preset: 'ceda',
+            proLabel: '찬성',
+            conLabel: '반대',
+            moderator: '박영롱 교사',
+            proSpeakers: ['이서연', '정하준'],
+            conSpeakers: ['최지우', '한도윤'],
+            stages: JSON.parse(JSON.stringify(PRESETS.ceda.stages)),
+            currentStageIdx: 0,
+            remainingSec: PRESETS.ceda.stages[0].durationSec,
+            isRunning: false,
+            elapsedTotalSec: 0,
+            ownerId: 'teacher01',
+            coAdmins: ['student_lead'],
+            preVotes: {},
+            postVotes: {},
+            qrVisible: true,
+            debateEnded: false,
+            updatedAt: new Date().toISOString()
+          }
+        ]);
+      }
+    }
+
+    seedInitialData();
+
+    const state = {
+      view: 'auth',
+      authTab: 'login',
+      showRegPassword: false,
+      loginForm: { id: '', pw: '' },
+      regForm: { role: 'teacher', id: '', pw: '', name: '', school: '', schoolSelected: false },
+      forgotForm: { id: '', name: '', school: '' },
+      showForgotModal: false,
+      forgotResult: null,
+      idChecked: false,
+      idCheckMessage: '',
+      idAvailable: false,
+      schoolSuggestions: [],
+      forgotSchoolSuggestions: [],
+      schoolSearching: false,
+      selectedRoomId: null,
+      audienceRoomId: null,
+      audienceStudent: null,
+      audienceTab: 'pre',
+      audiencePostDraft: { choice: '', reason: '' },
+      showSubmittedModal: false,
+      submittedRoomId: null,
+      coAdminInput: '',
+      coAdminFeedback: '',
+      activeRoomTab: 'timer',
+      showDebateEndModal: false,
+      toast: ''
+    };
+
+    let timerInterval = null;
+
+    function showToast(msg) {
+      state.toast = msg;
+      render();
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        state.toast = '';
+        render();
+      }, 2600);
+    }
+
+    function getCurrentUser() {
+      return loadJSON(STORAGE_KEYS.SESSION, null);
+    }
+
+    function getRooms() {
+      return loadJSON(STORAGE_KEYS.ROOMS, []);
+    }
+
+    function updateRoom(roomId, updater) {
+      const rooms = getRooms();
+      const idx = rooms.findIndex(r => r.id === roomId);
+      if (idx === -1) return null;
+      const updated = typeof updater === 'function' ? updater({ ...rooms[idx] }) : { ...rooms[idx], ...updater };
+      updated.updatedAt = new Date().toISOString();
+      rooms[idx] = updated;
+      saveJSON(STORAGE_KEYS.ROOMS, rooms);
+      return updated;
+    }
+
+    function formatTime(sec) {
+      const safe = Math.max(0, Math.floor(sec || 0));
+      const m = String(Math.floor(safe / 60)).padStart(2, '0');
+      const s = String(safe % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function getSideLabels(room) {
+      return {
+        pro: (room?.proLabel || '찬성').trim() || '찬성',
+        con: (room?.conLabel || '반대').trim() || '반대'
+      };
+    }
+
+    function getSubmissionStatusText(pv) {
+      const count = pv?.submitCount || 1;
+      return count > 1 ? `수정됨 (${count}회 제출)` : '정상 제출';
+    }
+
+    function resolveSpeakerName(room, stage) {
+      if (!room || !stage) return '발언자 미정';
+      const labels = getSideLabels(room);
+      const role = stage.speakerRole || '';
+      const proList = room.proSpeakers || [];
+      const conList = room.conSpeakers || [];
+      if (stage.side === 'pro') {
+        const matchNum = role.match(/(\d+)/);
+        const idx = matchNum ? Math.max(0, parseInt(matchNum[1], 10) - 1) : 0;
+        const name = proList[idx] || proList[0] || `${labels.pro} 측`;
+        return `${role || labels.pro} · ${name}`;
+      }
+      if (stage.side === 'con') {
+        const matchNum = role.match(/(\d+)/);
+        const idx = matchNum ? Math.max(0, parseInt(matchNum[1], 10) - 1) : 0;
+        const name = conList[idx] || conList[0] || `${labels.con} 측`;
+        return `${role || labels.con} · ${name}`;
+      }
+      return `${role || '사회자'} · ${room.moderator || '사회자'}`;
+    }
+
+    function getAudienceUrl(roomId) {
+      const base = window.location.href.split('#')[0].split('?')[0];
+      return `${base}?room=${encodeURIComponent(roomId)}&view=audience#room=${encodeURIComponent(roomId)}&view=audience`;
+    }
+
+    function deduplicateSchoolsKeepFullAddress(items) {
+      const byName = new Map();
+      items.forEach(item => {
+        const cleanName = (item.name || '').trim();
+        const cleanRegion = (item.region || '').trim();
+        if (!cleanName) return;
+        const existing = byName.get(cleanName);
+        if (!existing || cleanRegion.length > (existing.region || '').length) {
+          byName.set(cleanName, { name: cleanName, region: cleanRegion });
+        }
+      });
+      return Array.from(byName.values());
+    }
+
+    async function searchSchools(query) {
+      const q = (query || '').trim();
+      if (q.length < 2) return [];
+
+      const candidates = SAMPLE_SCHOOLS.filter(
+        s => s.name.includes(q) || s.region.includes(q)
+      );
+
+      try {
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 2500);
+        const url = `https://open.neis.go.kr/hub/schoolInfo?Type=json&pIndex=1&pSize=100&SCHUL_NM=${encodeURIComponent(q)}`;
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(tid);
+        if (res.ok) {
+          const data = await res.json();
+          const rows = data?.schoolInfo?.[1]?.row || [];
+          rows.forEach(r => {
+            const name = r.SCHUL_NM || '';
+            const roadAddr = (r.ORG_RDNMA || '').trim();
+            const detailAddr = (r.ORG_RDNDA || '').trim();
+            const fullRegion = [roadAddr, detailAddr].filter(Boolean).join(' ') || (r.LCTN_SC_NM || '').trim();
+            if (name.includes(q) || fullRegion.includes(q)) {
+              candidates.push({ name, region: fullRegion });
+            }
+          });
+        }
+      } catch {
+        // 오프라인/샌드박스 환경 시 내장 학교 DB 사용
+      }
+
+      const uniqueResults = deduplicateSchoolsKeepFullAddress(candidates);
+      uniqueResults.sort((a, b) => {
+        const aStarts = a.name.startsWith(q) ? 0 : 1;
+        const bStarts = b.name.startsWith(q) ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
+        return a.name.localeCompare(b.name, 'ko');
+      });
+      return uniqueResults.slice(0, 30);
+    }
+
+    function startTickLoop() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        const rooms = getRooms();
+        let changed = false;
+        let justFinishedRoomId = null;
+
+        const nextRooms = rooms.map(r => {
+          if (!r.isRunning) return r;
+          changed = true;
+          const nextElapsed = (r.elapsedTotalSec || 0) + 1;
+          if (r.remainingSec > 1) {
+            return { ...r, remainingSec: r.remainingSec - 1, elapsedTotalSec: nextElapsed };
+          } else {
+            const nextIdx = r.currentStageIdx + 1;
+            if (nextIdx < r.stages.length) {
+              return {
+                ...r,
+                currentStageIdx: nextIdx,
+                remainingSec: r.stages[nextIdx].durationSec,
+                isRunning: false,
+                elapsedTotalSec: nextElapsed
+              };
+            } else {
+              justFinishedRoomId = r.id;
+              return {
+                ...r,
+                remainingSec: 0,
+                isRunning: false,
+                debateEnded: true,
+                elapsedTotalSec: nextElapsed
+              };
+            }
+          }
+        });
+
+        if (changed) {
+          saveJSON(STORAGE_KEYS.ROOMS, nextRooms);
+          if (justFinishedRoomId && state.selectedRoomId === justFinishedRoomId) {
+            state.showDebateEndModal = true;
+          }
+          if (state.view === 'room') {
+            render();
+          }
+        }
+      }, 1000);
+    }
+
+    startTickLoop();
+
+    function checkUrlParams() {
+      const params = new URLSearchParams(window.location.search);
+      let roomId = params.get('room');
+      let view = params.get('view');
+      if (!roomId && window.location.hash) {
+        const hashStr = window.location.hash.replace(/^#/, '');
+        const hp = new URLSearchParams(hashStr);
+        roomId = hp.get('room');
+        view = hp.get('view');
+      }
+      if (roomId && view === 'audience') {
+        const exists = getRooms().some(r => r.id === roomId);
+        if (exists) {
+          state.audienceRoomId = roomId;
+          state.view = 'audience';
+        }
+      }
+    }
+
+    checkUrlParams();
+
+    function computeStats(room) {
+      const preEntries = Object.values(room.preVotes || {});
+      const postEntries = Object.values(room.postVotes || {});
+      const uniqueIds = new Set([
+        ...Object.keys(room.preVotes || {}),
+        ...Object.keys(room.postVotes || {})
+      ]);
+
+      const prePro = preEntries.filter(v => v.choice === 'pro').length;
+      const preCon = preEntries.filter(v => v.choice === 'con').length;
+      const preTotal = preEntries.length;
+
+      const postPro = postEntries.filter(v => v.choice === 'pro').length;
+      const postCon = postEntries.filter(v => v.choice === 'con').length;
+      const postTotal = postEntries.length;
+
+      let proToCon = 0;
+      let conToPro = 0;
+      let stayedPro = 0;
+      let stayedCon = 0;
+
+      Object.keys(room.postVotes || {}).forEach(sid => {
+        const pre = room.preVotes?.[sid]?.choice;
+        const post = room.postVotes?.[sid]?.choice;
+        if (!pre || !post) return;
+        if (pre === 'pro' && post === 'con') proToCon++;
+        else if (pre === 'con' && post === 'pro') conToPro++;
+        else if (pre === 'pro' && post === 'pro') stayedPro++;
+        else if (pre === 'con' && post === 'con') stayedCon++;
+      });
+
+      const totalSwitched = proToCon + conToPro;
+      const proSwitchShare = totalSwitched > 0 ? Math.round((proToCon / totalSwitched) * 100) : 0;
+      const conSwitchShare = totalSwitched > 0 ? Math.round((conToPro / totalSwitched) * 100) : 0;
+
+      return {
+        participantCount: uniqueIds.size,
+        opinionCount: postTotal,
+        prePro,
+        preCon,
+        preTotal,
+        preProPct: preTotal ? Math.round((prePro / preTotal) * 100) : 0,
+        preConPct: preTotal ? Math.round((preCon / preTotal) * 100) : 0,
+        postPro,
+        postCon,
+        postTotal,
+        postProPct: postTotal ? Math.round((postPro / postTotal) * 100) : 0,
+        postConPct: postTotal ? Math.round((postCon / postTotal) * 100) : 0,
+        proToCon,
+        conToPro,
+        stayedPro,
+        stayedCon,
+        totalSwitched,
+        proSwitchShare,
+        conSwitchShare
+      };
+    }
+
+    function renderSchoolDropdownHtml(list, mode) {
+      const query = mode === 'reg' ? state.regForm.school : state.forgotForm.school;
+      if (!query || query.trim().length < 2) return '';
+      if (state.schoolSearching) {
+        return `
+          <div class="mt-1.5 bg-white border border-[#DDD5CC] rounded-2xl shadow-lg px-4 py-3 text-xs text-neutral-500">
+            학교 정보를 검색하는 중입니다...
+          </div>
+        `;
+      }
+      if (!list || list.length === 0) {
+        return `
+          <div class="mt-1.5 bg-white border border-[#DDD5CC] rounded-2xl shadow-lg p-3.5 text-xs text-neutral-600 space-y-2">
+            <div>일치하는 학교 검색 결과가 없습니다.</div>
+            <button type="button" onmousedown="selectSchool('${escapeHtml(query.trim())}', '', '${mode}')"
+              class="w-full text-left px-3 py-2 rounded-xl bg-[#F4ECE6] text-[#9C5A32] font-semibold">
+              “${escapeHtml(query.trim())}” 직접 입력으로 선택하기
+            </button>
+          </div>
+        `;
+      }
+      return `
+        <div class="mt-1.5 bg-white border border-[#DDD5CC] rounded-2xl shadow-lg max-h-56 overflow-y-auto custom-scroll">
+          ${list.map(s => `
+            <button type="button" onmousedown="selectSchool('${escapeHtml(s.name)}', '${escapeHtml(s.region)}', '${mode}')"
+              class="w-full text-left px-4 py-2.5 hover:bg-[#F4ECE6] flex flex-col border-b last:border-b-0 border-[#F0EAE3]">
+              <span class="text-sm font-semibold text-neutral-900">${escapeHtml(s.name)}</span>
+              <span class="text-xs text-neutral-500">${escapeHtml(s.region)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderAuth() {
+      const isLogin = state.authTab === 'login';
+      return `
+        <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1]">
+          <header class="brand-dark px-6 py-4 flex items-center justify-between border-b border-neutral-800">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl brand-accent flex items-center justify-center font-bold text-sm">D</div>
+              <div>
+                <div class="text-xs uppercase tracking-widest text-neutral-400">Debate &amp; Audience Platform</div>
+                <div class="text-base font-bold tracking-tight text-white">학술 토론 진행 및 청중 평가 시스템</div>
+              </div>
+            </div>
+            <div class="text-xs text-neutral-400 hidden sm:block">교사 · 학생 운영진 전용 계정 관리</div>
+          </header>
+
+          <main class="flex-1 flex items-center justify-center p-4 sm:p-8">
+            <div class="w-full max-w-lg bg-white rounded-3xl shadow-sm border border-[#E7E1DA] overflow-hidden">
+              <div class="brand-dark px-7 pt-7 pb-6">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#E5A982] text-xs font-medium mb-3">
+                  <span>${isLogin ? '계정 로그인' : '새 계정 등록'}</span>
+                </div>
+                <h1 class="text-2xl font-bold text-white leading-snug">
+                  ${isLogin ? '토론 운영자 계정에 로그인하세요' : '토론 진행 계정을 생성하세요'}
+                </h1>
+                <p class="text-sm text-neutral-300 mt-1.5">
+                  ${isLogin
+                    ? '교사 또는 학생 관리자로 로그인하여 나만의 토론 방을 개설하고 관리할 수 있습니다.'
+                    : '소속 학교를 검색해 선택하고, 교사 또는 학생 관리자 역할을 지정해 주세요.'}
+                </p>
+
+                <div class="grid grid-cols-2 gap-1.5 bg-white/10 p-1 rounded-2xl mt-5">
+                  <button type="button" onclick="setAuthTab('login')"
+                    class="py-2.5 rounded-xl text-sm font-semibold transition ${isLogin ? 'brand-accent shadow' : 'text-neutral-300 hover:text-white'}">
+                    로그인
+                  </button>
+                  <button type="button" onclick="setAuthTab('register')"
+                    class="py-2.5 rounded-xl text-sm font-semibold transition ${!isLogin ? 'brand-accent shadow' : 'text-neutral-300 hover:text-white'}">
+                    회원가입
+                  </button>
+                </div>
+              </div>
+
+              <div class="p-7">
+                ${isLogin ? `
+                  <form onsubmit="handleLogin(event)" class="space-y-4">
+                    <div>
+                      <label class="block text-xs font-semibold text-neutral-600 mb-1.5">아이디</label>
+                      <input id="login-id" type="text" required value="${escapeHtml(state.loginForm.id)}"
+                        oninput="state.loginForm.id = this.value"
+                        placeholder="아이디를 입력하세요 (예: teacher01)"
+                        class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm focus:outline-none focus:border-[#C67C4E]" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-neutral-600 mb-1.5">비밀번호</label>
+                      <input id="login-pw" type="password" required value="${escapeHtml(state.loginForm.pw)}"
+                        oninput="state.loginForm.pw = this.value"
+                        placeholder="비밀번호를 입력하세요"
+                        class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm focus:outline-none focus:border-[#C67C4E]" />
+                    </div>
+                    <div class="flex items-center justify-between text-xs pt-1">
+                      <span class="text-neutral-400">기본 예시 계정: teacher01 / cw0710</span>
+                      <button type="button" onclick="openForgotModal()" class="font-semibold text-[#B16B40] hover:underline">
+                        비밀번호 찾기
+                      </button>
+                    </div>
+                    <button type="submit" class="w-full py-3.5 rounded-xl brand-accent font-semibold text-sm shadow-sm transition mt-2">
+                      로그인하기
+                    </button>
+                  </form>
+                ` : `
+                  <form onsubmit="handleRegister(event)" class="space-y-4">
+                    <div>
+                      <label class="block text-xs font-semibold text-neutral-600 mb-1.5">회원 구분</label>
+                      <div class="grid grid-cols-2 gap-2.5">
+                        <label class="flex items-center gap-2.5 p-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] cursor-pointer has-[:checked]:border-[#C67C4E] has-[:checked]:bg-[#F4ECE6]/60">
+                          <input type="radio" name="reg-role" value="teacher" ${state.regForm.role === 'teacher' ? 'checked' : ''}
+                            onchange="state.regForm.role = 'teacher'" class="accent-[#C67C4E]" />
+                          <span class="text-sm font-semibold">교사</span>
+                        </label>
+                        <label class="flex items-center gap-2.5 p-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] cursor-pointer has-[:checked]:border-[#C67C4E] has-[:checked]:bg-[#F4ECE6]/60">
+                          <input type="radio" name="reg-role" value="student" ${state.regForm.role === 'student' ? 'checked' : ''}
+                            onchange="state.regForm.role = 'student'" class="accent-[#C67C4E]" />
+                          <span class="text-sm font-semibold">학생 관리자</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-semibold text-neutral-600 mb-1.5">아이디</label>
+                      <div class="flex gap-2">
+                        <input id="reg-id" type="text" required value="${escapeHtml(state.regForm.id)}"
+                          oninput="state.regForm.id = this.value; resetIdCheck();" placeholder="사용할 아이디 입력"
+                          class="flex-1 px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm focus:outline-none focus:border-[#C67C4E]" />
+                        <button type="button" onclick="checkDuplicateId()"
+                          class="px-4 py-3 rounded-xl bg-[#141414] text-white text-xs font-semibold whitespace-nowrap hover:bg-neutral-800">
+                          중복 확인
+                        </button>
+                      </div>
+                      <div id="id-check-msg">
+                        ${state.idCheckMessage ? `
+                          <p class="text-xs mt-1.5 font-medium ${state.idAvailable ? 'text-emerald-700' : 'text-rose-600'}">
+                            ${state.idCheckMessage}
+                          </p>
+                        ` : ''}
+                      </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label class="block text-xs font-semibold text-neutral-600 mb-1.5">비밀번호</label>
+                        <div class="flex gap-1.5">
+                          <input id="reg-pw" type="${state.showRegPassword ? 'text' : 'password'}" required minlength="4"
+                            value="${escapeHtml(state.regForm.pw)}"
+                            oninput="state.regForm.pw = this.value" placeholder="4자 이상 입력"
+                            class="w-full px-3.5 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm focus:outline-none focus:border-[#C67C4E]" />
+                          <button type="button" onclick="toggleRegPassword()"
+                            class="px-3 py-2 rounded-xl border border-[#DDD5CC] bg-white hover:bg-[#FAF8F6] text-xs font-semibold text-neutral-700 whitespace-nowrap">
+                            ${state.showRegPassword ? '숨기기' : '보기'}
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label class="block text-xs font-semibold text-neutral-600 mb-1.5">실명</label>
+                        <input id="reg-name" type="text" required value="${escapeHtml(state.regForm.name)}"
+                          oninput="state.regForm.name = this.value" placeholder="예: 홍길동"
+                          class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm focus:outline-none focus:border-[#C67C4E]" />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-semibold text-neutral-600">소속 학교 (2글자 이상 입력 후 목록 선택)</label>
+                        ${state.regForm.schoolSelected ? `<span class="text-[11px] font-bold text-emerald-700">✓ 선택 완료</span>` : ''}
+                      </div>
+                      <input id="reg-school" type="text" required autocomplete="off"
+                        value="${escapeHtml(state.regForm.school)}"
+                        oninput="handleSchoolInput(this.value, 'reg')"
+                        placeholder="예 : 한국고등학교"
+                        class="w-full px-4 py-3 rounded-xl border ${state.regForm.schoolSelected ? 'border-emerald-500 bg-emerald-50/40' : 'border-[#DDD5CC] bg-[#FAF8F6]'} text-sm focus:outline-none focus:border-[#C67C4E]" />
+                      <div id="reg-school-dropdown">
+                        ${!state.regForm.schoolSelected ? renderSchoolDropdownHtml(state.schoolSuggestions, 'reg') : ''}
+                      </div>
+                    </div>
+
+                    <button type="submit" class="w-full py-3.5 rounded-xl brand-accent font-semibold text-sm shadow-sm transition mt-2">
+                      회원가입 완료
+                    </button>
+                  </form>
+                `}
+              </div>
+            </div>
+          </main>
+
+          <footer class="px-6 py-4 text-center text-xs text-neutral-500 border-t border-[#E7E1DA] bg-white/70">
+            계정 및 토론 방 데이터는 브라우저 저장소에 자동 저장됩니다.
+          </footer>
+        </div>
+        ${state.showForgotModal ? renderForgotModal() : ''}
+      `;
+    }
+
+    function renderForgotModal() {
+      return `
+        <div class="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
+          <div class="w-full max-w-md bg-white rounded-3xl border border-[#E7E1DA] shadow-xl overflow-hidden">
+            <div class="brand-dark px-6 py-4 flex items-center justify-between">
+              <h2 class="text-base font-bold text-white">비밀번호 찾기</h2>
+              <button type="button" onclick="closeForgotModal()" class="text-neutral-400 hover:text-white text-lg">✕</button>
+            </div>
+            <form onsubmit="handleFindPassword(event)" class="p-6 space-y-4">
+              <p class="text-xs text-neutral-600 leading-relaxed">
+                가입 시 등록한 <strong>아이디</strong>, <strong>실명</strong>, <strong>소속 학교</strong>가 모두 일치하면 비밀번호를 안내해 드립니다.
+              </p>
+              <div>
+                <label class="block text-xs font-semibold text-neutral-600 mb-1">아이디</label>
+                <input id="forgot-id" type="text" required value="${escapeHtml(state.forgotForm.id)}"
+                  oninput="state.forgotForm.id = this.value"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-neutral-600 mb-1">실명</label>
+                <input id="forgot-name" type="text" required value="${escapeHtml(state.forgotForm.name)}"
+                  oninput="state.forgotForm.name = this.value"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-neutral-600 mb-1">소속 학교</label>
+                <input id="forgot-school" type="text" required autocomplete="off"
+                  value="${escapeHtml(state.forgotForm.school)}"
+                  oninput="handleSchoolInput(this.value, 'forgot')"
+                  placeholder="예 : 한국고등학교"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+                <div id="forgot-school-dropdown">
+                  ${renderSchoolDropdownHtml(state.forgotSchoolSuggestions, 'forgot')}
+                </div>
+              </div>
+
+              ${state.forgotResult ? `
+                <div class="p-3.5 rounded-2xl text-xs font-medium ${state.forgotResult.ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">
+                  ${state.forgotResult.message}
+                </div>
+              ` : ''}
+
+              <div class="flex gap-2 pt-2">
+                <button type="button" onclick="closeForgotModal()" class="flex-1 py-2.5 rounded-xl border border-[#DDD5CC] text-xs font-semibold text-neutral-700">
+                  닫기
+                </button>
+                <button type="submit" class="flex-1 py-2.5 rounded-xl brand-accent text-xs font-semibold">
+                  비밀번호 확인
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDashboard() {
+      const user = getCurrentUser();
+      if (!user) {
+        state.view = 'auth';
+        return renderAuth();
+      }
+      const allRooms = getRooms();
+      const myRooms = allRooms.filter(r => r.ownerId === user.id || (r.coAdmins || []).includes(user.id));
+
+      return `
+        <div class="min-h-screen flex flex-col bg-[#F6F4F1]">
+          <header class="brand-dark px-6 py-4 flex flex-wrap items-center justify-between gap-4 border-b border-neutral-800">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl brand-accent flex items-center justify-center font-bold text-sm">D</div>
+              <div>
+                <div class="text-xs text-neutral-400">${escapeHtml(user.school)}</div>
+                <div class="text-base font-bold text-white">
+                  ${escapeHtml(user.name)} <span class="text-xs font-normal text-[#E5A982]">(${user.role === 'teacher' ? '교사' : '학생 관리자'} · ${escapeHtml(user.id)})</span>
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <button type="button" onclick="createNewRoom()" class="px-4 py-2 rounded-xl brand-accent text-xs sm:text-sm font-semibold shadow-sm">
+                + 새 토론 방 만들기
+              </button>
+              <button type="button" onclick="logout()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-neutral-200">
+                로그아웃
+              </button>
+            </div>
+          </header>
+
+          <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 flex-1">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
+              <div>
+                <h1 class="text-2xl font-bold text-neutral-900">내 토론 방 목록</h1>
+                <p class="text-sm text-neutral-600 mt-1">
+                  내가 개설했거나 공동 관리자로 초대된 토론 방만 표시됩니다. 모든 수정 사항은 자동 저장됩니다.
+                </p>
+              </div>
+              <div class="text-xs font-semibold px-3.5 py-1.5 rounded-full bg-white border border-[#E7E1DA] text-neutral-700 self-start sm:self-auto">
+                총 ${myRooms.length}개 방 운영 중
+              </div>
+            </div>
+
+            ${myRooms.length === 0 ? `
+              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-12 text-center">
+                <p class="text-base font-semibold text-neutral-800">아직 참여 중인 토론 방이 없습니다.</p>
+                <p class="text-sm text-neutral-500 mt-1 mb-6">새 토론 방을 만들거나 동료 교사·학생 관리자에게 공동 관리자로 초대받아 보세요.</p>
+                <button type="button" onclick="createNewRoom()" class="px-5 py-3 rounded-xl brand-accent text-sm font-semibold">
+                  첫 토론 방 만들기
+                </button>
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                ${myRooms.map(r => {
+                  const stats = computeStats(r);
+                  const isOwner = r.ownerId === user.id;
+                  return `
+                    <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 flex flex-col justify-between hover:border-[#C67C4E] transition shadow-xs">
+                      <div>
+                        <div class="flex items-center justify-between gap-2 mb-3">
+                          <span class="px-2.5 py-1 rounded-lg brand-soft text-[11px] font-bold">
+                            ${isOwner ? '주 관리자' : '공동 관리자'}
+                          </span>
+                          <span class="text-xs text-neutral-400 tabular-nums">
+                            청중 ${stats.participantCount}명 · 투표 ${stats.opinionCount}명
+                          </span>
+                        </div>
+                        <h2 class="text-base font-bold text-neutral-900 mb-1.5">${escapeHtml(r.title)}</h2>
+                        <p class="text-sm text-neutral-600 line-clamp-2 leading-relaxed mb-4">“${escapeHtml(r.motion)}”</p>
+                      </div>
+
+                      <div class="pt-4 border-t border-[#F0EAE3] flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                          <button type="button" onclick="openRoom('${r.id}')"
+                            class="px-4 py-2 rounded-xl brand-accent text-xs font-semibold">
+                            입장하기
+                          </button>
+                          <button type="button" onclick="openAudiencePreview('${r.id}')"
+                            class="px-3 py-2 rounded-xl border border-[#DDD5CC] hover:bg-[#FAF8F6] text-xs font-semibold text-neutral-700">
+                            청중 화면
+                          </button>
+                        </div>
+                        <button type="button" onclick="deleteRoom('${r.id}')"
+                          class="px-2.5 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50">
+                          삭제
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </main>
+        </div>
+      `;
+    }
+
+    function renderRoom() {
+      const user = getCurrentUser();
+      if (!user) {
+        state.view = 'auth';
+        return renderAuth();
+      }
+      const room = getRooms().find(r => r.id === state.selectedRoomId);
+      if (!room) {
+        state.view = 'dashboard';
+        return renderDashboard();
+      }
+
+      const labels = getSideLabels(room);
+      const currentStage = room.stages[room.currentStageIdx] || { name: '토론 종료', side: 'neutral', speakerRole: '', durationSec: 0 };
+      const speakerLabel = resolveSpeakerName(room, currentStage);
+      const stats = computeStats(room);
+      const sideBadgeClass = currentStage.side === 'pro'
+        ? 'bg-emerald-100 text-emerald-900 border-emerald-200'
+        : currentStage.side === 'con'
+          ? 'bg-amber-100 text-amber-900 border-amber-200'
+          : 'bg-neutral-200 text-neutral-800 border-neutral-300';
+
+      return `
+        <div class="min-h-screen flex flex-col bg-[#F6F4F1]">
+          <header class="brand-dark px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800">
+            <div class="flex items-center gap-3">
+              <button type="button" onclick="goDashboard()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white">
+                ← 목록
+              </button>
+              <div>
+                <div class="text-xs text-neutral-400">${escapeHtml(user.name)} (${escapeHtml(user.id)}) · 자동 저장됨</div>
+                <div class="text-sm sm:text-base font-bold text-white">${escapeHtml(room.title)}</div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="setRoomTab('timer')"
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition ${state.activeRoomTab === 'timer' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
+                토론 진행 타이머
+              </button>
+              <button type="button" onclick="setRoomTab('settings')"
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition ${state.activeRoomTab === 'settings' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
+                방 설정 · 공동관리자
+              </button>
+              <button type="button" onclick="setRoomTab('report')"
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition ${state.activeRoomTab === 'report' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
+                토론 결과 리포트
+              </button>
+              <button type="button" onclick="toggleQrVisibility('${room.id}')"
+                class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-[#E5A982]">
+                ${room.qrVisible !== false ? '청중 QR 숨기기' : '청중 QR 보기'}
+              </button>
+            </div>
+          </header>
+
+          <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
+            <section class="bg-white rounded-3xl border border-[#E7E1DA] px-6 py-7 mb-6 text-center shadow-xs">
+              <div class="inline-block px-3 py-1 rounded-full brand-soft text-xs font-bold mb-2.5">
+                토론 논제
+              </div>
+              <h1 class="text-xl sm:text-3xl font-extrabold text-neutral-950 leading-snug max-w-4xl mx-auto">
+                “${escapeHtml(room.motion)}”
+              </h1>
+              <div class="mt-3 flex flex-wrap items-center justify-center gap-4 text-xs text-neutral-500">
+                <span>사회자: <strong class="text-neutral-800">${escapeHtml(room.moderator || '미지정')}</strong></span>
+                <span>${escapeHtml(labels.pro)}: <strong class="text-neutral-800">${escapeHtml((room.proSpeakers || []).join(', ') || '미지정')}</strong></span>
+                <span>${escapeHtml(labels.con)}: <strong class="text-neutral-800">${escapeHtml((room.conSpeakers || []).join(', ') || '미지정')}</strong></span>
+              </div>
+            </section>
+
+            ${state.activeRoomTab === 'timer' ? renderTimerWorkspace(room, currentStage, speakerLabel, sideBadgeClass, stats) : ''}
+            ${state.activeRoomTab === 'settings' ? renderSettingsWorkspace(room) : ''}
+            ${state.activeRoomTab === 'report' ? renderReportWorkspace(room, stats) : ''}
+          </main>
+        </div>
+        ${state.showDebateEndModal ? renderDebateEndModal(room) : ''}
+      `;
+    }
+
+    function renderDebateEndModal(room) {
+      return `
+        <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div class="w-full max-w-md bg-white rounded-3xl border border-[#E7E1DA] shadow-2xl overflow-hidden text-center">
+            <div class="brand-dark px-6 py-5 flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-[#E5A982]">Debate Completed</span>
+              <button type="button" onclick="closeDebateEndModal()" class="text-neutral-400 hover:text-white text-lg">✕</button>
+            </div>
+            <div class="p-7 space-y-5">
+              <div>
+                <h2 class="text-xl font-extrabold text-neutral-950 leading-snug">
+                  토론이 끝났습니다.
+                </h2>
+                <p class="text-sm text-neutral-600 mt-2 leading-relaxed">
+                  토론을 듣고 난 후 <strong>자신의 의견과 그 이유</strong>를 적어서 제출해주세요.
+                </p>
+              </div>
+
+              <div class="flex flex-col items-center justify-center p-4 bg-[#FAF8F6] rounded-2xl border border-[#ECE6DF]">
+                <div id="end-modal-qr-box"></div>
+                <span class="text-[11px] text-neutral-500 mt-2.5">스마트폰 카메라로 QR코드를 스캔해 사후 의견을 제출하세요</span>
+              </div>
+
+              <div class="pt-3 border-t border-[#F0EAE3] space-y-2.5">
+                <p class="text-xs text-neutral-500">청중 의견 제출이 완료되었나요? 결과 리포트를 보고 싶으면 아래 버튼을 눌러주세요.</p>
+                <button type="button" onclick="goToReportFromEndModal()"
+                  class="w-full py-3.5 rounded-2xl brand-accent text-sm font-bold shadow-sm">
+                  결과 리포트 바로가기 →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTimerWorkspace(room, currentStage, speakerLabel, sideBadgeClass, stats) {
+      const hasQr = room.qrVisible !== false;
+      const isLastStage = room.currentStageIdx >= room.stages.length - 1;
+      return `
+        <div class="grid grid-cols-1 ${hasQr ? 'lg:grid-cols-12' : 'lg:grid-cols-1'} gap-6 items-start">
+          <div class="${hasQr ? 'lg:col-span-8' : 'max-w-4xl mx-auto w-full'} space-y-6">
+            <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 sm:p-8 text-center shadow-xs">
+              <div class="flex flex-wrap items-center justify-center gap-2 mb-3">
+                <span class="px-3.5 py-1.5 rounded-full text-xs font-bold border ${sideBadgeClass}">
+                  ${escapeHtml(currentStage.name)}
+                </span>
+                <span class="px-4 py-1.5 rounded-full bg-[#141414] text-white text-sm font-bold">
+                  현재 발언자: ${escapeHtml(speakerLabel)}
+                </span>
+              </div>
+
+              <div class="text-6xl sm:text-8xl font-extrabold tracking-tight text-neutral-950 tabular-nums my-5">
+                ${formatTime(room.remainingSec)}
+              </div>
+
+              <div class="text-xs text-neutral-500 mb-6 tabular-nums">
+                누적 진행 시간: <strong>${formatTime(room.elapsedTotalSec)}</strong> · 단계 ${room.currentStageIdx + 1} / ${room.stages.length}
+              </div>
+
+              <div class="flex flex-wrap items-center justify-center gap-2.5">
+                <button type="button" onclick="toggleTimer('${room.id}')"
+                  class="px-6 py-3 rounded-2xl brand-accent text-sm font-bold shadow-sm">
+                  ${room.isRunning ? '일시정지' : '시작'}
+                </button>
+                <button type="button" onclick="resetCurrentStage('${room.id}')"
+                  class="px-4 py-3 rounded-2xl border border-[#DDD5CC] bg-[#FAF8F6] hover:bg-[#F0EAE3] text-xs font-semibold text-neutral-800">
+                  현재 단계 초기화
+                </button>
+                <button type="button" onclick="addSeconds('${room.id}', 30)"
+                  class="px-4 py-3 rounded-2xl border border-[#DDD5CC] bg-[#FAF8F6] hover:bg-[#F0EAE3] text-xs font-semibold text-neutral-800">
+                  +30초 연장
+                </button>
+                <button type="button" onclick="prevStage('${room.id}')"
+                  class="px-4 py-3 rounded-2xl border border-[#DDD5CC] bg-[#FAF8F6] hover:bg-[#F0EAE3] text-xs font-semibold text-neutral-800">
+                  이전 단계
+                </button>
+                ${!isLastStage ? `
+                  <button type="button" onclick="nextStage('${room.id}')"
+                    class="px-4 py-3 rounded-2xl bg-[#141414] hover:bg-neutral-800 text-xs font-semibold text-white">
+                    다음 단계
+                  </button>
+                ` : `
+                  <button type="button" onclick="finishDebateNow('${room.id}')"
+                    class="px-5 py-3 rounded-2xl bg-[#141414] hover:bg-neutral-800 text-xs font-bold text-[#E5A982]">
+                    토론 종료 및 청중 의견 안내
+                  </button>
+                `}
+              </div>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5">
+              <h2 class="text-sm font-bold text-neutral-900 mb-3">토론 진행 순서 (클릭 시 해당 단계로 이동)</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                ${room.stages.map((st, idx) => {
+                  const active = idx === room.currentStageIdx;
+                  return `
+                    <button type="button" onclick="selectStage('${room.id}', ${idx})"
+                      class="text-left p-3.5 rounded-2xl border transition flex items-center justify-between ${active ? 'border-[#C67C4E] bg-[#F4ECE6]/60' : 'border-[#ECE6DF] bg-[#FAF8F6] hover:border-[#D6CFC7]'}">
+                      <div>
+                        <div class="text-xs font-bold ${active ? 'text-[#9C5A32]' : 'text-neutral-800'}">
+                          ${idx + 1}. ${escapeHtml(st.name)}
+                        </div>
+                        <div class="text-[11px] text-neutral-500 mt-0.5">${escapeHtml(resolveSpeakerName(room, st))}</div>
+                      </div>
+                      <span class="text-xs font-bold tabular-nums text-neutral-700">${formatTime(st.durationSec)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+
+          ${hasQr ? `
+            <aside class="lg:col-span-4 bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold text-neutral-900">청중 참여 QR코드</h2>
+                <button type="button" onclick="toggleQrVisibility('${room.id}')" class="text-xs font-semibold text-neutral-500 hover:text-neutral-900">
+                  접기 ✕
+                </button>
+              </div>
+              <p class="text-xs text-neutral-600 leading-relaxed">
+                청중 학생이 QR코드를 스캔하거나 링크로 접속해 <strong>학번과 실명</strong>을 입력하면 사전·사후 투표에 참여할 수 있습니다.
+              </p>
+
+              <div class="flex justify-center py-3 bg-[#FAF8F6] rounded-2xl border border-[#ECE6DF]">
+                <div id="audience-qr-box"></div>
+              </div>
+
+              <div class="space-y-2">
+                <div class="text-[11px] font-semibold text-neutral-500">청중 접속 링크</div>
+                <div class="flex gap-2">
+                  <input type="text" readonly value="${escapeHtml(getAudienceUrl(room.id))}"
+                    class="flex-1 px-3 py-2 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-xs text-neutral-700" />
+                  <button type="button" onclick="copyAudienceLink('${room.id}')"
+                    class="px-3 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold whitespace-nowrap">
+                    복사
+                  </button>
+                </div>
+              </div>
+
+              <div class="pt-3 border-t border-[#F0EAE3] flex items-center justify-between text-xs">
+                <span class="text-neutral-500">참여 청중 / 의견 제출</span>
+                <span class="font-bold text-neutral-900 tabular-nums">${stats.participantCount}명 / ${stats.opinionCount}명</span>
+              </div>
+
+              <button type="button" onclick="openAudiencePreview('${room.id}')"
+                class="w-full py-2.5 rounded-xl border border-[#C67C4E] text-[#9C5A32] hover:bg-[#F4ECE6] text-xs font-bold">
+                청중 화면 바로 보기
+              </button>
+            </aside>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderSettingsWorkspace(room) {
+      const labels = getSideLabels(room);
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-4">
+              <h2 class="text-base font-bold text-neutral-900">1. 토론 방 기본 정보 및 진영 명칭</h2>
+              <div>
+                <label class="block text-xs font-semibold text-neutral-600 mb-1">방 제목</label>
+                <input type="text" value="${escapeHtml(room.title)}"
+                  oninput="autoSaveRoomField('${room.id}', 'title', this.value)"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-neutral-600 mb-1">토론 논제 (중앙 대형 표시)</label>
+                <textarea rows="2" oninput="autoSaveRoomField('${room.id}', 'motion', this.value)"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm">${escapeHtml(room.motion)}</textarea>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-[#FAF8F6] border border-[#ECE6DF]">
+                <div>
+                  <label class="block text-xs font-semibold text-emerald-800 mb-1">첫 번째 진영 이름 (기본: 찬성)</label>
+                  <input type="text" value="${escapeHtml(labels.pro)}"
+                    oninput="autoSaveRoomField('${room.id}', 'proLabel', this.value)"
+                    placeholder="예: 찬성, 긍정, A팀"
+                    class="w-full px-3 py-2 rounded-xl border border-[#DDD5CC] bg-white text-sm font-semibold" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-amber-800 mb-1">두 번째 진영 이름 (기본: 반대)</label>
+                  <input type="text" value="${escapeHtml(labels.con)}"
+                    oninput="autoSaveRoomField('${room.id}', 'conLabel', this.value)"
+                    placeholder="예: 반대, 부정, B팀"
+                    class="w-full px-3 py-2 rounded-xl border border-[#DDD5CC] bg-white text-sm font-semibold" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-neutral-600 mb-1">사회자 이름</label>
+                  <input type="text" value="${escapeHtml(room.moderator || '')}"
+                    oninput="autoSaveRoomField('${room.id}', 'moderator', this.value)"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-neutral-600 mb-1">${escapeHtml(labels.pro)} 측 학생 (쉼표 구분)</label>
+                  <input type="text" value="${escapeHtml((room.proSpeakers || []).join(', '))}"
+                    oninput="autoSaveSpeakers('${room.id}', 'proSpeakers', this.value)"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-neutral-600 mb-1">${escapeHtml(labels.con)} 측 학생 (쉼표 구분)</label>
+                  <input type="text" value="${escapeHtml((room.conSpeakers || []).join(', '))}"
+                    oninput="autoSaveSpeakers('${room.id}', 'conSpeakers', this.value)"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-6">
+              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-3">
+                <h2 class="text-base font-bold text-neutral-900">2. 토론 형태 프리셋 및 자율 구성</h2>
+                <p class="text-xs text-neutral-500">
+                  원하는 토론 형식을 선택한 뒤 아래 표에서 단계 이름과 시간, 순서를 자유롭게 수정할 수 있습니다.
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  ${Object.entries(PRESETS).map(([key, p]) => `
+                    <button type="button" onclick="applyPreset('${room.id}', '${key}')"
+                      class="text-left px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition ${room.preset === key ? 'brand-accent border-transparent shadow-xs' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-[#C67C4E]'}">
+                      ${p.label}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-3">
+                <h2 class="text-base font-bold text-neutral-900">3. 공동 관리자 초대</h2>
+                <p class="text-xs text-neutral-600">
+                  함께 진행할 동료 교사 또는 학생 운영진의 <strong>아이디</strong>를 입력해 초대하면, 상대 계정의 방 목록에도 이 토론 방이 자동으로 표시됩니다.
+                </p>
+                <div class="flex gap-2">
+                  <input type="text" value="${escapeHtml(state.coAdminInput)}"
+                    oninput="state.coAdminInput = this.value"
+                    placeholder="초대할 회원 아이디 입력"
+                    class="flex-1 px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+                  <button type="button" onclick="inviteCoAdmin('${room.id}')"
+                    class="px-4 py-2.5 rounded-xl bg-[#141414] text-white text-xs font-semibold">
+                    초대 추가
+                  </button>
+                </div>
+                ${state.coAdminFeedback ? `<p class="text-xs font-medium text-[#9C5A32]">${escapeHtml(state.coAdminFeedback)}</p>` : ''}
+                <div class="flex flex-wrap gap-2 pt-2">
+                  <span class="px-3 py-1 rounded-full bg-neutral-100 text-xs font-semibold text-neutral-700">
+                    개설자: ${escapeHtml(room.ownerId)}
+                  </span>
+                  ${(room.coAdmins || []).map(cid => `
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full brand-soft text-xs font-semibold">
+                      ${escapeHtml(cid)}
+                      <button type="button" onclick="removeCoAdmin('${room.id}', '${escapeHtml(cid)}')" class="hover:text-rose-700">✕</button>
+                    </span>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-bold text-neutral-900">4. 세부 단계 이름 · 순서 · 발언 시간 편집</h2>
+                <p class="text-xs text-neutral-500 mt-0.5">
+                  단계 제목(예: 찬성 측 입론), 진영 구분, 발언자 역할, 시간(초)을 직접 바꾸고 위·아래 화살표로 순서를 조정하세요.
+                </p>
+              </div>
+              <button type="button" onclick="addCustomStage('${room.id}')"
+                class="px-4 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold hover:bg-neutral-800">
+                + 새 단계 추가
+              </button>
+            </div>
+
+            <div class="space-y-2.5">
+              ${room.stages.map((st, idx) => `
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center p-3 rounded-2xl bg-[#FAF8F6] border border-[#ECE6DF]">
+                  <div class="md:col-span-1 flex items-center gap-1">
+                    <span class="text-xs font-extrabold text-neutral-500 w-5">${idx + 1}.</span>
+                    <div class="flex flex-col">
+                      <button type="button" onclick="moveStage('${room.id}', ${idx}, -1)" ${idx === 0 ? 'disabled' : ''}
+                        class="text-[10px] px-1.5 py-0.5 rounded bg-white border border-[#DDD5CC] disabled:opacity-30 hover:bg-[#F4ECE6]">▲</button>
+                      <button type="button" onclick="moveStage('${room.id}', ${idx}, 1)" ${idx === room.stages.length - 1 ? 'disabled' : ''}
+                        class="text-[10px] px-1.5 py-0.5 rounded bg-white border border-[#DDD5CC] disabled:opacity-30 hover:bg-[#F4ECE6] mt-0.5">▼</button>
+                    </div>
+                  </div>
+
+                  <div class="md:col-span-4">
+                    <label class="block text-[10px] text-neutral-400 mb-0.5">단계 이름</label>
+                    <input type="text" value="${escapeHtml(st.name)}"
+                      oninput="updateStageField('${room.id}', ${idx}, 'name', this.value)"
+                      placeholder="예: 찬성 측 입론"
+                      class="w-full px-3 py-1.5 rounded-lg border border-[#DDD5CC] bg-white text-xs font-semibold" />
+                  </div>
+
+                  <div class="md:col-span-2">
+                    <label class="block text-[10px] text-neutral-400 mb-0.5">발언 진영</label>
+                    <select onchange="updateStageField('${room.id}', ${idx}, 'side', this.value)"
+                      class="w-full px-2.5 py-1.5 rounded-lg border border-[#DDD5CC] bg-white text-xs font-semibold">
+                      <option value="pro" ${st.side === 'pro' ? 'selected' : ''}>${escapeHtml(labels.pro)}</option>
+                      <option value="con" ${st.side === 'con' ? 'selected' : ''}>${escapeHtml(labels.con)}</option>
+                      <option value="neutral" ${st.side === 'neutral' ? 'selected' : ''}>사회자/공통</option>
+                    </select>
+                  </div>
+
+                  <div class="md:col-span-3">
+                    <label class="block text-[10px] text-neutral-400 mb-0.5">발언자 역할 (예: 찬성 1)</label>
+                    <input type="text" value="${escapeHtml(st.speakerRole || '')}"
+                      oninput="updateStageField('${room.id}', ${idx}, 'speakerRole', this.value)"
+                      placeholder="예: 찬성 1"
+                      class="w-full px-3 py-1.5 rounded-lg border border-[#DDD5CC] bg-white text-xs" />
+                  </div>
+
+                  <div class="md:col-span-2 flex items-end justify-between gap-2">
+                    <div class="flex-1">
+                      <label class="block text-[10px] text-neutral-400 mb-0.5">시간 (초)</label>
+                      <input type="number" min="5" max="3600" value="${st.durationSec}"
+                        onchange="updateStageDuration('${room.id}', ${idx}, this.value)"
+                        class="w-full px-2.5 py-1.5 rounded-lg border border-[#DDD5CC] bg-white text-xs font-bold text-right tabular-nums" />
+                    </div>
+                    <button type="button" onclick="removeStage('${room.id}', ${idx})"
+                      title="단계 삭제"
+                      class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-50">
+                      삭제
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="bg-[#141414] rounded-3xl p-6 sm:p-7 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md">
+            <div class="text-center sm:text-left">
+              <div class="text-xs font-bold text-[#E5A982]">설정이 모두 자동 저장되었습니다</div>
+              <div class="text-base sm:text-lg font-bold text-white mt-0.5">준비가 완료되었다면 바로 진행 타이머 화면으로 이동하세요.</div>
+            </div>
+            <button type="button" onclick="startDebateFromSettings('${room.id}')"
+              class="w-full sm:w-auto px-8 py-4 rounded-2xl brand-accent text-base font-extrabold shadow-lg transition transform hover:scale-[1.01]">
+              설정 완료 및 토론 시작 →
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderReportWorkspace(room, stats) {
+      const labels = getSideLabels(room);
+      const postEntries = Object.entries(room.postVotes || {});
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-3xl border border-[#E7E1DA] p-5">
+            <div>
+              <h2 class="text-lg font-bold text-neutral-900">토론 결과 리포트</h2>
+              <p class="text-xs text-neutral-500">논제, 역할별 명단, 소요 시간, 사전·사후 청중 투표 및 의견 전환율을 집계합니다.</p>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="exportReportImage()"
+                class="px-4 py-2.5 rounded-xl bg-[#141414] text-white text-xs font-semibold">
+                이미지로 저장 (PNG)
+              </button>
+              <button type="button" onclick="exportReportExcel()"
+                class="px-4 py-2.5 rounded-xl brand-accent text-xs font-semibold">
+                엑셀로 저장 (XLSX)
+              </button>
+            </div>
+          </div>
+
+          <div id="report-capture-area" class="bg-white rounded-3xl border border-[#E7E1DA] p-6 sm:p-8 space-y-6">
+            <div class="border-b border-[#EFEAE4] pb-4">
+              <div class="text-xs font-bold text-[#9C5A32]">토론 논제</div>
+              <h3 class="text-xl font-extrabold text-neutral-950 mt-1">“${escapeHtml(room.motion)}”</h3>
+              <div class="mt-2 flex flex-wrap gap-4 text-xs text-neutral-600">
+                <span>사회자: <strong>${escapeHtml(room.moderator || '-')}</strong></span>
+                <span>${escapeHtml(labels.pro)} 측: <strong>${escapeHtml((room.proSpeakers || []).join(', ') || '-')}</strong></span>
+                <span>${escapeHtml(labels.con)} 측: <strong>${escapeHtml((room.conSpeakers || []).join(', ') || '-')}</strong></span>
+                <span>총 소요 시간: <strong class="tabular-nums">${formatTime(room.elapsedTotalSec)}</strong></span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div class="p-4 rounded-2xl bg-[#FAF8F6] border border-[#ECE6DF]">
+                <div class="text-xs text-neutral-500">참여 청중 수</div>
+                <div class="text-2xl font-extrabold text-neutral-900 mt-1 tabular-nums">${stats.participantCount}명</div>
+              </div>
+              <div class="p-4 rounded-2xl bg-[#FAF8F6] border border-[#ECE6DF]">
+                <div class="text-xs text-neutral-500">사후 의견 제출 수</div>
+                <div class="text-2xl font-extrabold text-neutral-900 mt-1 tabular-nums">${stats.opinionCount}명</div>
+              </div>
+              <div class="p-4 rounded-2xl bg-[#FAF8F6] border border-[#ECE6DF]">
+                <div class="text-xs text-neutral-500">사전 ${escapeHtml(labels.pro)} / ${escapeHtml(labels.con)}</div>
+                <div class="text-lg font-extrabold text-neutral-900 mt-1 tabular-nums">${stats.preProPct}% (${stats.prePro}) / ${stats.preConPct}% (${stats.preCon})</div>
+              </div>
+              <div class="p-4 rounded-2xl bg-[#FAF8F6] border border-[#ECE6DF]">
+                <div class="text-xs text-neutral-500">사후 ${escapeHtml(labels.pro)} / ${escapeHtml(labels.con)}</div>
+                <div class="text-lg font-extrabold text-[#9C5A32] mt-1 tabular-nums">${stats.postProPct}% (${stats.postPro}) / ${stats.postConPct}% (${stats.postCon})</div>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-[#F4ECE6]/70 border border-[#E5D4C6]">
+              <div class="text-xs font-bold text-[#9C5A32] mb-1">의견 전환(설득) 비율 분석</div>
+              <p class="text-sm text-neutral-800 leading-relaxed">
+                토론 후 입장을 바꾼 청중은 총 <strong>${stats.totalSwitched}명</strong>입니다.
+                그중 <strong>${escapeHtml(labels.pro)} → ${escapeHtml(labels.con)}(으)로 바꾼 비율 ${stats.proSwitchShare}%</strong>(${stats.proToCon}명),
+                <strong>${escapeHtml(labels.con)} → ${escapeHtml(labels.pro)}(으)로 바꾼 비율 ${stats.conSwitchShare}%</strong>(${stats.conToPro}명)입니다.
+              </p>
+            </div>
+
+            <div>
+              <h4 class="text-sm font-bold text-neutral-900 mb-3">청중 의견 및 이유 목록</h4>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="border-b border-[#E7E1DA] text-neutral-500">
+                      <th class="py-2.5 px-3">학번</th>
+                      <th class="py-2.5 px-3">이름</th>
+                      <th class="py-2.5 px-3">사전 입장</th>
+                      <th class="py-2.5 px-3">사후 입장</th>
+                      <th class="py-2.5 px-3">의견 이유</th>
+                      <th class="py-2.5 px-3 whitespace-nowrap">상태</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${postEntries.length === 0 ? `
+                      <tr><td colspan="6" class="py-6 text-center text-neutral-400">아직 제출된 사후 의견이 없습니다.</td></tr>
+                    ` : postEntries.map(([sid, pv]) => {
+                      const preChoice = room.preVotes?.[sid]?.choice;
+                      const isEdited = (pv.submitCount || 1) > 1;
+                      const statusLabel = getSubmissionStatusText(pv);
+                      return `
+                        <tr class="border-b border-[#F2EDE7]">
+                          <td class="py-2.5 px-3 tabular-nums">${escapeHtml(pv.studentId)}</td>
+                          <td class="py-2.5 px-3 font-semibold">${escapeHtml(pv.studentName)}</td>
+                          <td class="py-2.5 px-3">${preChoice === 'pro' ? escapeHtml(labels.pro) : preChoice === 'con' ? escapeHtml(labels.con) : '-'}</td>
+                          <td class="py-2.5 px-3 font-bold ${pv.choice === 'pro' ? 'text-emerald-700' : 'text-amber-800'}">${pv.choice === 'pro' ? escapeHtml(labels.pro) : escapeHtml(labels.con)}</td>
+                          <td class="py-2.5 px-3 text-neutral-700">${escapeHtml(pv.reason || '')}</td>
+                          <td class="py-2.5 px-3 whitespace-nowrap">
+                            ${isEdited
+                              ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[11px]">${escapeHtml(statusLabel)}</span>`
+                              : `<span class="text-neutral-500">${escapeHtml(statusLabel)}</span>`
+                            }
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSubmittedModal(roomId) {
+      return `
+        <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div class="w-full max-w-md bg-white rounded-3xl border border-[#E7E1DA] shadow-2xl overflow-hidden text-center">
+            <div class="brand-dark px-6 py-4 flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-[#E5A982]">Submitted</span>
+              <button type="button" onclick="closeSubmittedModal()" class="text-neutral-400 hover:text-white text-lg">✕</button>
+            </div>
+            <div class="p-7 space-y-5">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-xl font-extrabold mx-auto">
+                ✓
+              </div>
+              <div>
+                <h2 class="text-lg font-extrabold text-neutral-950 leading-snug">
+                  의견을 정상적으로 제출하였습니다. 감사합니다.
+                </h2>
+                <p class="text-xs text-neutral-500 mt-1.5">
+                  제출하신 의견과 이유는 토론 결과 리포트에 반영되었습니다.
+                </p>
+              </div>
+              <button type="button" onclick="closeSubmittedModal()"
+                class="w-full py-3.5 rounded-2xl brand-accent text-sm font-bold shadow-sm">
+                닫기
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAudience() {
+      const room = getRooms().find(r => r.id === state.audienceRoomId);
+      if (!room) {
+        return `<div class="p-8 text-center text-sm text-neutral-600">유효하지 않은 토론 방입니다.</div>`;
+      }
+      const labels = getSideLabels(room);
+      const isAdminSession = !!getCurrentUser();
+
+      const navActionsHtml = `
+        <div class="bg-white rounded-3xl border border-[#E7E1DA] p-4 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+          <span class="text-xs font-medium text-neutral-600">운영 화면으로 이동하기</span>
+          <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+            <button type="button" onclick="navigateFromAudience('${room.id}', 'timer')"
+              class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-[#141414] hover:bg-neutral-800 text-white text-xs font-bold">
+              토론 진행 타이머
+            </button>
+            <button type="button" onclick="navigateFromAudience('${room.id}', 'report')"
+              class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl brand-accent text-xs font-bold">
+              토론 결과 리포트
+            </button>
+          </div>
+        </div>
+      `;
+
+      if (!state.audienceStudent) {
+        return `
+          <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1]">
+            <header class="brand-dark px-5 py-4 flex items-center justify-between">
+              <div class="text-sm font-bold text-white">청중 토론 참여 입장</div>
+              ${isAdminSession ? `
+                <button type="button" onclick="exitAudienceToRoom('${room.id}')" class="text-xs text-[#E5A982] font-semibold">
+                  관리자 화면으로 돌아가기
+                </button>
+              ` : ''}
+            </header>
+
+            <main class="flex-1 flex items-center justify-center p-4">
+              <div class="w-full max-w-md space-y-4">
+                <div class="bg-white rounded-3xl border border-[#E7E1DA] p-7 shadow-xs">
+                  <div class="text-xs font-bold text-[#9C5A32] mb-1">토론 논제</div>
+                  <h1 class="text-lg font-extrabold text-neutral-950 mb-4 leading-snug">“${escapeHtml(room.motion)}”</h1>
+                  <div class="p-3.5 rounded-2xl bg-[#F4ECE6] text-xs text-neutral-800 leading-relaxed mb-5">
+                    <strong>참여 안내:</strong> 청중 의견 집계와 결과 기록을 위해 반드시 <strong>학번(4자리 또는 5자리)</strong>과 <strong>실명</strong>을 정확히 입력해 주세요.
+                  </div>
+
+                  <form onsubmit="handleAudienceLogin(event, '${room.id}')" class="space-y-4">
+                    <div>
+                      <label class="block text-xs font-semibold text-neutral-600 mb-1">학번 (필수 · 4자리 또는 5자리)</label>
+                      <input id="aud-id" type="text" required placeholder="예: 2104 또는 10514"
+                        class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-neutral-600 mb-1">이름 / 실명 (필수)</label>
+                      <input id="aud-name" type="text" required placeholder="실명을 입력하세요"
+                        class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+                    </div>
+                    <button type="submit" class="w-full py-3.5 rounded-xl brand-accent text-sm font-bold">
+                      청중 참여 시작하기
+                    </button>
+                  </form>
+                </div>
+                ${navActionsHtml}
+              </div>
+            </main>
+          </div>
+          ${state.showSubmittedModal ? renderSubmittedModal(state.submittedRoomId || room.id) : ''}
+        `;
+      }
+
+      const sid = state.audienceStudent.studentId;
+      const existingPre = room.preVotes?.[sid]?.choice || '';
+      const existingPost = room.postVotes?.[sid];
+      const selectedPostChoice = state.audiencePostDraft.choice;
+      const draftReason = state.audiencePostDraft.reason;
+
+      return `
+        <div class="min-h-screen flex flex-col bg-[#F6F4F1]">
+          <header class="brand-dark px-5 py-4 flex items-center justify-between">
+            <div>
+              <div class="text-xs text-neutral-400">청중 참여 중 · ${escapeHtml(state.audienceStudent.studentId)} ${escapeHtml(state.audienceStudent.studentName)}</div>
+              <div class="text-sm font-bold text-white line-clamp-1">“${escapeHtml(room.motion)}”</div>
+            </div>
+            <button type="button" onclick="audienceLogout()" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs text-neutral-200">
+              다른 학번 입력
+            </button>
+          </header>
+
+          <main class="max-w-xl w-full mx-auto px-4 py-6 space-y-5 flex-1">
+            ${navActionsHtml}
+
+            <div class="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-2xl border border-[#E7E1DA]">
+              <button type="button" onclick="setAudienceTab('pre')"
+                class="py-2.5 rounded-xl text-xs font-bold ${state.audienceTab === 'pre' ? 'brand-accent' : 'text-neutral-700'}">
+                1. 토론 전 입장 선택
+              </button>
+              <button type="button" onclick="setAudienceTab('post')"
+                class="py-2.5 rounded-xl text-xs font-bold ${state.audienceTab === 'post' ? 'brand-accent' : 'text-neutral-700'}">
+                2. 토론 후 의견 및 이유
+              </button>
+            </div>
+
+            ${state.audienceTab === 'pre' ? `
+              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-4">
+                <h2 class="text-base font-bold text-neutral-900">토론 시작 전, 현재 내 입장은?</h2>
+                <p class="text-xs text-neutral-500">${escapeHtml(labels.pro)} 또는 ${escapeHtml(labels.con)} 중 한 곳을 선택해 주세요.</p>
+                <div class="grid grid-cols-2 gap-3">
+                  <button type="button" onclick="submitPreVote('${room.id}', 'pro')"
+                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition ${existingPre === 'pro' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-emerald-400'}">
+                    ${escapeHtml(labels.pro)}
+                  </button>
+                  <button type="button" onclick="submitPreVote('${room.id}', 'con')"
+                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition ${existingPre === 'con' ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-amber-400'}">
+                    ${escapeHtml(labels.con)}
+                  </button>
+                </div>
+              </div>
+            ` : `
+              <form onsubmit="submitPostVote(event, '${room.id}')" class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                  <h2 class="text-base font-bold text-neutral-900">토론 종료 후, 어느 쪽으로 기울었나요?</h2>
+                  ${existingPost ? `<span class="px-2.5 py-0.5 rounded-full brand-soft text-[11px] font-bold">기제출 · 수정 가능</span>` : ''}
+                </div>
+                <p class="text-xs text-neutral-500">최종 입장을 먼저 선택한 뒤 아래에 이유를 적어 제출해 주세요.</p>
+                <div class="grid grid-cols-2 gap-3">
+                  <button type="button" onclick="selectPostChoice('pro')"
+                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition ${selectedPostChoice === 'pro' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-emerald-400'}">
+                    ${escapeHtml(labels.pro)}
+                  </button>
+                  <button type="button" onclick="selectPostChoice('con')"
+                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition ${selectedPostChoice === 'con' ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-amber-400'}">
+                    ${escapeHtml(labels.con)}
+                  </button>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-neutral-600 mb-1.5">그렇게 판단한 이유</label>
+                  <textarea id="post-reason" rows="4" required
+                    oninput="state.audiencePostDraft.reason = this.value"
+                    placeholder="가장 설득력 있었던 근거나 반박 포인트를 적어 주세요."
+                    class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm">${escapeHtml(draftReason)}</textarea>
+                </div>
+
+                <button type="submit" class="w-full py-3.5 rounded-xl brand-accent text-sm font-bold">
+                  ${existingPost ? '수정된 의견 다시 제출하기' : '의견 제출하기'}
+                </button>
+              </form>
+            `}
+          </main>
+        </div>
+        ${state.showSubmittedModal ? renderSubmittedModal(state.submittedRoomId || room.id) : ''}
+      `;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    window.setAuthTab = function(tab) {
+      state.authTab = tab;
+      state.showRegPassword = false;
+      state.idChecked = false;
+      state.idCheckMessage = '';
+      state.schoolSuggestions = [];
+      render();
+    };
+
+    window.toggleRegPassword = function() {
+      state.showRegPassword = !state.showRegPassword;
+      render();
+    };
+
+    window.resetIdCheck = function() {
+      state.idChecked = false;
+      state.idCheckMessage = '';
+      state.idAvailable = false;
+      const msgEl = document.getElementById('id-check-msg');
+      if (msgEl) msgEl.innerHTML = '';
+    };
+
+    window.checkDuplicateId = function() {
+      const idVal = (state.regForm.id || document.getElementById('reg-id')?.value || '').trim();
+      const msgEl = document.getElementById('id-check-msg');
+      if (!idVal) {
+        state.idChecked = false;
+        state.idAvailable = false;
+        state.idCheckMessage = '아이디를 먼저 입력해 주세요.';
+      } else {
+        const users = loadJSON(STORAGE_KEYS.USERS, []);
+        const exists = users.some(u => u.id.toLowerCase() === idVal.toLowerCase());
+        state.idChecked = true;
+        if (exists) {
+          state.idAvailable = false;
+          state.idCheckMessage = '이미 사용 중인 아이디입니다. 다른 아이디를 만들어 주세요.';
+        } else {
+          state.idAvailable = true;
+          state.idCheckMessage = '사용 가능한 아이디입니다.';
+        }
+      }
+      if (msgEl) {
+        msgEl.innerHTML = `<p class="text-xs mt-1.5 font-medium ${state.idAvailable ? 'text-emerald-700' : 'text-rose-600'}">${state.idCheckMessage}</p>`;
+      } else {
+        render();
+      }
+    };
+
+    let schoolSearchSeq = 0;
+    window.handleSchoolInput = async function(val, mode) {
+      if (mode === 'reg') {
+        state.regForm.school = val;
+        state.regForm.schoolSelected = false;
+      } else {
+        state.forgotForm.school = val;
+      }
+
+      const seq = ++schoolSearchSeq;
+      const trimmed = (val || '').trim();
+      const dropdownEl = document.getElementById(mode === 'reg' ? 'reg-school-dropdown' : 'forgot-school-dropdown');
+
+      if (trimmed.length < 2) {
+        state.schoolSearching = false;
+        if (mode === 'reg') state.schoolSuggestions = [];
+        else state.forgotSchoolSuggestions = [];
+        if (dropdownEl) dropdownEl.innerHTML = '';
+        return;
+      }
+
+      state.schoolSearching = true;
+      if (dropdownEl) dropdownEl.innerHTML = renderSchoolDropdownHtml([], mode);
+
+      const matches = await searchSchools(trimmed);
+      if (seq !== schoolSearchSeq) return;
+
+      state.schoolSearching = false;
+      if (mode === 'reg') {
+        state.schoolSuggestions = matches;
+      } else {
+        state.forgotSchoolSuggestions = matches;
+      }
+      if (dropdownEl) {
+        dropdownEl.innerHTML = renderSchoolDropdownHtml(matches, mode);
+      }
+    };
+
+    window.selectSchool = function(name, region, mode) {
+      const fullLabel = region ? `${name} (${region})` : name;
+      if (mode === 'reg') {
+        state.regForm.school = fullLabel;
+        state.regForm.schoolSelected = true;
+        state.schoolSuggestions = [];
+        render();
+      } else {
+        state.forgotForm.school = fullLabel;
+        state.forgotSchoolSuggestions = [];
+        render();
+      }
+    };
+
+    window.handleRegister = function(e) {
+      e.preventDefault();
+      const idVal = (state.regForm.id || '').trim();
+      const pwVal = state.regForm.pw || '';
+      const nameVal = (state.regForm.name || '').trim();
+      const schoolVal = (state.regForm.school || '').trim();
+      const roleVal = state.regForm.role || 'teacher';
+
+      const users = loadJSON(STORAGE_KEYS.USERS, []);
+      if (users.some(u => u.id.toLowerCase() === idVal.toLowerCase())) {
+        state.idChecked = true;
+        state.idAvailable = false;
+        state.idCheckMessage = '이미 사용 중인 아이디입니다. 다른 아이디를 만들어 주세요.';
+        render();
+        return;
+      }
+
+      const newUser = { id: idVal, password: pwVal, name: nameVal, school: schoolVal, role: roleVal };
+      users.push(newUser);
+      saveJSON(STORAGE_KEYS.USERS, users);
+      saveJSON(STORAGE_KEYS.SESSION, newUser);
+      state.regForm = { role: 'teacher', id: '', pw: '', name: '', school: '', schoolSelected: false };
+      state.showRegPassword = false;
+      state.view = 'dashboard';
+      showToast(`${nameVal} 님, 회원가입이 완료되었습니다.`);
+    };
+
+    window.handleLogin = function(e) {
+      e.preventDefault();
+      const idVal = (state.loginForm.id || '').trim();
+      const pwVal = state.loginForm.pw || '';
+      const users = loadJSON(STORAGE_KEYS.USERS, []);
+      const found = users.find(u => u.id === idVal && u.password === pwVal);
+      if (!found) {
+        showToast('아이디 또는 비밀번호가 일치하지 않습니다.');
+        return;
+      }
+      saveJSON(STORAGE_KEYS.SESSION, found);
+      state.loginForm = { id: '', pw: '' };
+      state.view = 'dashboard';
+      showToast(`${found.name} 님으로 로그인되었습니다.`);
+    };
+
+    window.openForgotModal = function() {
+      state.showForgotModal = true;
+      state.forgotResult = null;
+      state.forgotForm = { id: '', name: '', school: '' };
+      state.forgotSchoolSuggestions = [];
+      render();
+    };
+
+    window.closeForgotModal = function() {
+      state.showForgotModal = false;
+      state.forgotResult = null;
+      render();
+    };
+
+    window.handleFindPassword = function(e) {
+      e.preventDefault();
+      const idVal = (state.forgotForm.id || '').trim();
+      const nameVal = (state.forgotForm.name || '').trim();
+      const schoolVal = (state.forgotForm.school || '').trim().toLowerCase();
+      const users = loadJSON(STORAGE_KEYS.USERS, []);
+      const matched = users.find(
+        u => u.id === idVal &&
+             u.name === nameVal &&
+             (u.school.toLowerCase() === schoolVal || u.school.toLowerCase().includes(schoolVal))
+      );
+      if (matched) {
+        state.forgotResult = { ok: true, message: `확인되었습니다. 등록된 비밀번호는 [${matched.password}] 입니다.` };
+      } else {
+        state.forgotResult = { ok: false, message: '입력하신 아이디, 실명, 소속 학교가 일치하는 계정을 찾을 수 없습니다.' };
+      }
+      render();
+    };
+
+    window.logout = function() {
+      localStorage.removeItem(STORAGE_KEYS.SESSION);
+      state.view = 'auth';
+      state.selectedRoomId = null;
+      render();
+    };
+
+    window.createNewRoom = function() {
+      const user = getCurrentUser();
+      if (!user) return;
+      const rooms = getRooms();
+      const newRoom = {
+        id: 'room-' + Date.now().toString(36),
+        title: `새 토론 방 (${rooms.length + 1})`,
+        motion: '새로운 토론 논제를 입력해 주세요.',
+        preset: 'ceda',
+        proLabel: '찬성',
+        conLabel: '반대',
+        moderator: user.name,
+        proSpeakers: ['찬성 1번 학생', '찬성 2번 학생'],
+        conSpeakers: ['반대 1번 학생', '반대 2번 학생'],
+        stages: JSON.parse(JSON.stringify(PRESETS.ceda.stages)),
+        currentStageIdx: 0,
+        remainingSec: PRESETS.ceda.stages[0].durationSec,
+        isRunning: false,
+        elapsedTotalSec: 0,
+        ownerId: user.id,
+        coAdmins: [],
+        preVotes: {},
+        postVotes: {},
+        qrVisible: true,
+        debateEnded: false,
+        updatedAt: new Date().toISOString()
+      };
+      rooms.unshift(newRoom);
+      saveJSON(STORAGE_KEYS.ROOMS, rooms);
+      state.selectedRoomId = newRoom.id;
+      state.activeRoomTab = 'settings';
+      state.view = 'room';
+      showToast('새 토론 방이 생성되었습니다.');
+    };
+
+    window.deleteRoom = function(roomId) {
+      const rooms = getRooms().filter(r => r.id !== roomId);
+      saveJSON(STORAGE_KEYS.ROOMS, rooms);
+      if (state.selectedRoomId === roomId) {
+        state.selectedRoomId = null;
+        state.view = 'dashboard';
+      }
+      showToast('토론 방이 삭제되었습니다.');
+    };
+
+    window.openRoom = function(roomId) {
+      state.selectedRoomId = roomId;
+      state.activeRoomTab = 'timer';
+      state.view = 'room';
+      render();
+    };
+
+    window.goDashboard = function() {
+      state.view = 'dashboard';
+      render();
+    };
+
+    window.setRoomTab = function(tab) {
+      state.activeRoomTab = tab;
+      render();
+    };
+
+    window.startDebateFromSettings = function(roomId) {
+      updateRoom(roomId, r => ({
+        ...r,
+        currentStageIdx: 0,
+        remainingSec: r.stages[0]?.durationSec || 120,
+        isRunning: false,
+        debateEnded: false
+      }));
+      state.activeRoomTab = 'timer';
+      showToast('토론 진행 준비가 완료되었습니다.');
+      render();
+    };
+
+    window.toggleQrVisibility = function(roomId) {
+      const room = getRooms().find(r => r.id === roomId);
+      updateRoom(roomId, { qrVisible: room?.qrVisible === false ? true : false });
+      render();
+    };
+
+    window.copyAudienceLink = function(roomId) {
+      const url = getAudienceUrl(roomId);
+      navigator.clipboard?.writeText(url).catch(() => {});
+      showToast('청중 참여 링크가 복사되었습니다.');
+    };
+
+    window.openAudiencePreview = function(roomId) {
+      state.audienceRoomId = roomId;
+      state.view = 'audience';
+      render();
+    };
+
+    window.exitAudienceToRoom = function(roomId) {
+      state.selectedRoomId = roomId;
+      state.activeRoomTab = 'timer';
+      state.view = 'room';
+      render();
+    };
+
+    window.closeSubmittedModal = function() {
+      state.showSubmittedModal = false;
+      render();
+    };
+
+    window.navigateFromAudience = function(roomId, targetTab) {
+      state.showSubmittedModal = false;
+      const user = getCurrentUser();
+      if (user) {
+        state.selectedRoomId = roomId;
+        state.activeRoomTab = targetTab === 'report' ? 'report' : 'timer';
+        state.view = 'room';
+        render();
+      } else {
+        state.selectedRoomId = roomId;
+        state.activeRoomTab = targetTab === 'report' ? 'report' : 'timer';
+        state.view = 'auth';
+        showToast(targetTab === 'report' ? '결과 리포트 확인을 위해 관리자로 로그인해 주세요.' : '토론 진행 타이머로 이동하려면 관리자로 로그인해 주세요.');
+        render();
+      }
+    };
+
+    window.toggleTimer = function(roomId) {
+      updateRoom(roomId, r => ({ ...r, isRunning: !r.isRunning }));
+      render();
+    };
+
+    window.resetCurrentStage = function(roomId) {
+      updateRoom(roomId, r => {
+        const st = r.stages[r.currentStageIdx];
+        return { ...r, isRunning: false, remainingSec: st ? st.durationSec : 0 };
+      });
+      render();
+    };
+
+    window.addSeconds = function(roomId, sec) {
+      updateRoom(roomId, r => ({ ...r, remainingSec: (r.remainingSec || 0) + sec }));
+      render();
+    };
+
+    window.prevStage = function(roomId) {
+      updateRoom(roomId, r => {
+        const idx = Math.max(0, r.currentStageIdx - 1);
+        return { ...r, isRunning: false, currentStageIdx: idx, remainingSec: r.stages[idx]?.durationSec || 0 };
+      });
+      render();
+    };
+
+    window.nextStage = function(roomId) {
+      updateRoom(roomId, r => {
+        const idx = Math.min(r.stages.length - 1, r.currentStageIdx + 1);
+        return { ...r, isRunning: false, currentStageIdx: idx, remainingSec: r.stages[idx]?.durationSec || 0 };
+      });
+      render();
+    };
+
+    window.selectStage = function(roomId, idx) {
+      updateRoom(roomId, r => ({
+        ...r,
+        isRunning: false,
+        currentStageIdx: idx,
+        remainingSec: r.stages[idx]?.durationSec || 0
+      }));
+      render();
+    };
+
+    window.finishDebateNow = function(roomId) {
+      updateRoom(roomId, { isRunning: false, remainingSec: 0, debateEnded: true });
+      state.showDebateEndModal = true;
+      render();
+    };
+
+    window.closeDebateEndModal = function() {
+      state.showDebateEndModal = false;
+      render();
+    };
+
+    window.goToReportFromEndModal = function() {
+      state.showDebateEndModal = false;
+      state.activeRoomTab = 'report';
+      render();
+    };
+
+    window.autoSaveRoomField = function(roomId, field, value) {
+      updateRoom(roomId, { [field]: value });
+    };
+
+    window.autoSaveSpeakers = function(roomId, field, value) {
+      const list = value.split(',').map(s => s.trim()).filter(Boolean);
+      updateRoom(roomId, { [field]: list });
+    };
+
+    window.applyPreset = function(roomId, presetKey) {
+      const preset = PRESETS[presetKey];
+      if (!preset) return;
+      const stages = JSON.parse(JSON.stringify(preset.stages));
+      updateRoom(roomId, {
+        preset: presetKey,
+        proLabel: preset.proLabel || '찬성',
+        conLabel: preset.conLabel || '반대',
+        stages,
+        currentStageIdx: 0,
+        remainingSec: stages[0].durationSec,
+        isRunning: false
+      });
+      showToast(`${preset.label} 형태로 변경되었습니다.`);
+      render();
+    };
+
+    window.updateStageField = function(roomId, idx, field, val) {
+      updateRoom(roomId, r => {
+        const nextStages = r.stages.map((s, i) => i === idx ? { ...s, [field]: val } : s);
+        return { ...r, stages: nextStages };
+      });
+    };
+
+    window.updateStageDuration = function(roomId, idx, val) {
+      const sec = Math.max(5, parseInt(val, 10) || 60);
+      updateRoom(roomId, r => {
+        const nextStages = r.stages.map((s, i) => i === idx ? { ...s, durationSec: sec } : s);
+        const rem = r.currentStageIdx === idx && !r.isRunning ? sec : r.remainingSec;
+        return { ...r, stages: nextStages, remainingSec: rem };
+      });
+    };
+
+    window.moveStage = function(roomId, idx, dir) {
+      updateRoom(roomId, r => {
+        const target = idx + dir;
+        if (target < 0 || target >= r.stages.length) return r;
+        const copy = [...r.stages];
+        const [item] = copy.splice(idx, 1);
+        copy.splice(target, 0, item);
+        return { ...r, stages: copy, currentStageIdx: 0, remainingSec: copy[0]?.durationSec || 0, isRunning: false };
+      });
+      render();
+    };
+
+    window.addCustomStage = function(roomId) {
+      updateRoom(roomId, r => {
+        const nextNum = r.stages.length + 1;
+        const nextStages = [
+          ...r.stages,
+          { id: 'st-' + Date.now().toString(36), name: `${nextNum}단계 발언`, side: 'pro', speakerRole: '발언자', durationSec: 120 }
+        ];
+        return { ...r, preset: 'custom', stages: nextStages };
+      });
+      render();
+    };
+
+    window.removeStage = function(roomId, idx) {
+      updateRoom(roomId, r => {
+        if (r.stages.length <= 1) {
+          showToast('최소 1개 이상의 토론 단계가 필요합니다.');
+          return r;
+        }
+        const nextStages = r.stages.filter((_, i) => i !== idx);
+        return { ...r, stages: nextStages, currentStageIdx: 0, remainingSec: nextStages[0].durationSec, isRunning: false };
+      });
+      render();
+    };
+
+    window.inviteCoAdmin = function(roomId) {
+      const targetId = (state.coAdminInput || '').trim();
+      if (!targetId) return;
+      const users = loadJSON(STORAGE_KEYS.USERS, []);
+      const exists = users.some(u => u.id === targetId);
+      if (!exists) {
+        state.coAdminFeedback = `'${targetId}' 계정을 찾을 수 없습니다. 먼저 회원가입한 아이디인지 확인해 주세요.`;
+        render();
+        return;
+      }
+      const room = getRooms().find(r => r.id === roomId);
+      if (room.ownerId === targetId || (room.coAdmins || []).includes(targetId)) {
+        state.coAdminFeedback = '이미 관리자로 지정된 아이디입니다.';
+        render();
+        return;
+      }
+      updateRoom(roomId, r => ({ ...r, coAdmins: [...(r.coAdmins || []), targetId] }));
+      state.coAdminInput = '';
+      state.coAdminFeedback = `'${targetId}' 님이 공동 관리자로 추가되었습니다.`;
+      render();
+    };
+
+    window.removeCoAdmin = function(roomId, targetId) {
+      updateRoom(roomId, r => ({ ...r, coAdmins: (r.coAdmins || []).filter(id => id !== targetId) }));
+      render();
+    };
+
+    window.handleAudienceLogin = function(e, roomId) {
+      e.preventDefault();
+      const studentId = (document.getElementById('aud-id')?.value || '').trim();
+      const studentName = (document.getElementById('aud-name')?.value || '').trim();
+      if (!studentId || !studentName) return;
+      state.audienceStudent = { studentId, studentName };
+      const room = getRooms().find(r => r.id === roomId);
+      const prevPost = room?.postVotes?.[studentId];
+      state.audiencePostDraft = {
+        choice: prevPost?.choice || '',
+        reason: prevPost?.reason || ''
+      };
+      render();
+    };
+
+    window.audienceLogout = function() {
+      state.audienceStudent = null;
+      state.audiencePostDraft = { choice: '', reason: '' };
+      render();
+    };
+
+    window.setAudienceTab = function(tab) {
+      state.audienceTab = tab;
+      if (tab === 'post' && state.audienceStudent) {
+        const room = getRooms().find(r => r.id === state.audienceRoomId);
+        const prevPost = room?.postVotes?.[state.audienceStudent.studentId];
+        if (prevPost && !state.audiencePostDraft.choice) {
+          state.audiencePostDraft = { choice: prevPost.choice, reason: prevPost.reason || '' };
+        }
+      }
+      render();
+    };
+
+    window.selectPostChoice = function(choice) {
+      state.audiencePostDraft.choice = choice;
+      render();
+    };
+
+    window.submitPreVote = function(roomId, choice) {
+      if (!state.audienceStudent) return;
+      const room = getRooms().find(r => r.id === roomId);
+      const labels = getSideLabels(room);
+      const { studentId, studentName } = state.audienceStudent;
+      updateRoom(roomId, r => ({
+        ...r,
+        preVotes: {
+          ...(r.preVotes || {}),
+          [studentId]: { studentId, studentName, choice, updatedAt: new Date().toISOString() }
+        }
+      }));
+      showToast(`사전 입장(${choice === 'pro' ? labels.pro : labels.con})이 기록되었습니다.`);
+      render();
+    };
+
+    window.submitPostVote = function(e, roomId) {
+      e.preventDefault();
+      if (!state.audienceStudent) return;
+      const room = getRooms().find(r => r.id === roomId);
+      const labels = getSideLabels(room);
+      const choice = state.audiencePostDraft.choice;
+      const reason = (state.audiencePostDraft.reason || document.getElementById('post-reason')?.value || '').trim();
+      if (!choice) {
+        showToast(`${labels.pro} 또는 ${labels.con} 중 하나를 먼저 선택해 주세요.`);
+        return;
+      }
+      const { studentId, studentName } = state.audienceStudent;
+      updateRoom(roomId, r => {
+        const prevCount = r.postVotes?.[studentId]?.submitCount || (r.postVotes?.[studentId] ? 1 : 0);
+        return {
+          ...r,
+          postVotes: {
+            ...(r.postVotes || {}),
+            [studentId]: {
+              studentId,
+              studentName,
+              choice,
+              reason,
+              submitCount: prevCount + 1,
+              updatedAt: new Date().toISOString()
+            }
+          }
+        };
+      });
+      state.submittedRoomId = roomId;
+      state.showSubmittedModal = true;
+      render();
+    };
+
+    window.exportReportImage = async function() {
+      const target = document.getElementById('report-capture-area');
+      if (!target || typeof html2canvas === 'undefined') {
+        showToast('이미지 저장 라이브러리를 불러오지 못했습니다.');
+        return;
+      }
+      const canvas = await html2canvas(target, { backgroundColor: '#FFFFFF', scale: 2 });
+      const link = document.createElement('a');
+      link.download = '토론_결과_리포트.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('PNG 이미지로 저장되었습니다.');
+    };
+
+    window.exportReportExcel = function() {
+      const room = getRooms().find(r => r.id === state.selectedRoomId);
+      if (!room || typeof XLSX === 'undefined') {
+        showToast('엑셀 저장 라이브러리를 불러오지 못했습니다.');
+        return;
+      }
+      const labels = getSideLabels(room);
+      const stats = computeStats(room);
+      const summaryRows = [
+        ['항목', '내용'],
+        ['방 제목', room.title],
+        ['토론 논제', room.motion],
+        ['사회자', room.moderator || ''],
+        [`${labels.pro} 측`, (room.proSpeakers || []).join(', ')],
+        [`${labels.con} 측`, (room.conSpeakers || []).join(', ')],
+        ['총 소요 시간', formatTime(room.elapsedTotalSec)],
+        ['참여 청중 수', stats.participantCount],
+        ['사후 의견 제출 수', stats.opinionCount],
+        [`사전 ${labels.pro} 비율(%)`, stats.preProPct],
+        [`사전 ${labels.con} 비율(%)`, stats.preConPct],
+        [`사후 ${labels.pro} 비율(%)`, stats.postProPct],
+        [`사후 ${labels.con} 비율(%)`, stats.postConPct],
+        [`${labels.pro}→${labels.con} 전환 비율(%)`, stats.proSwitchShare],
+        [`${labels.con}→${labels.pro} 전환 비율(%)`, stats.conSwitchShare]
+      ];
+      const voteRows = [['학번', '이름', '사전 입장', '사후 입장', '의견 이유', '상태']];
+      Object.entries(room.postVotes || {}).forEach(([sid, pv]) => {
+        const preC = room.preVotes?.[sid]?.choice;
+        voteRows.push([
+          pv.studentId,
+          pv.studentName,
+          preC === 'pro' ? labels.pro : preC === 'con' ? labels.con : '',
+          pv.choice === 'pro' ? labels.pro : labels.con,
+          pv.reason || '',
+          getSubmissionStatusText(pv)
+        ]);
+      });
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryRows), '결과요약');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(voteRows), '청중의견');
+      XLSX.writeFile(wb, '토론_결과_리포트.xlsx');
+      showToast('엑셀(XLSX) 파일로 저장되었습니다.');
+    };
+
+    function render() {
+      const root = document.getElementById('app');
+      if (!root) return;
+      let html = '';
+      if (state.view === 'auth') html = renderAuth();
+      else if (state.view === 'dashboard') html = renderDashboard();
+      else if (state.view === 'room') html = renderRoom();
+      else if (state.view === 'audience') html = renderAudience();
+
+      if (state.toast) {
+        html += `
+          <div class="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl bg-[#141414] text-white text-xs font-semibold shadow-lg border border-neutral-700">
+            ${escapeHtml(state.toast)}
+          </div>
+        `;
+      }
+
+      root.innerHTML = html;
+
+      if (state.view === 'room' && state.selectedRoomId) {
+        if (state.activeRoomTab === 'timer') {
+          const qrEl = document.getElementById('audience-qr-box');
+          if (qrEl && typeof QRCode !== 'undefined') {
+            qrEl.innerHTML = '';
+            new QRCode(qrEl, {
+              text: getAudienceUrl(state.selectedRoomId),
+              width: 156,
+              height: 156,
+              colorDark: '#141414',
+              colorLight: '#FAF8F6'
+            });
+          }
+        }
+        if (state.showDebateEndModal) {
+          const endQrEl = document.getElementById('end-modal-qr-box');
+          if (endQrEl && typeof QRCode !== 'undefined') {
+            endQrEl.innerHTML = '';
+            new QRCode(endQrEl, {
+              text: getAudienceUrl(state.selectedRoomId),
+              width: 176,
+              height: 176,
+              colorDark: '#141414',
+              colorLight: '#FAF8F6'
+            });
+          }
+        }
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>
