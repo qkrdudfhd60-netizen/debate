@@ -139,6 +139,7 @@
 
   <script>
     const SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbzt37nblAhYz97oRTXcqR0dFmVLfA6hVB1TllH2VkNiZE02jIOASVJ4HXyX1eLmwKlcJQ/exec';
+    const CONTACT_EMAIL = 'qkrdudfhd60@gmail.com';
     const D_MARK_ICON_DATA_URL = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='42' fill='%23141414'/%3E%3Crect x='22' y='22' width='136' height='136' rx='32' fill='%23C67C4E'/%3E%3Ctext x='90' y='121' text-anchor='middle' font-family='Arial, sans-serif' font-size='90' font-weight='800' fill='%23FFFFFF'%3ED%3C/text%3E%3C/svg%3E";
 
     function applyBrandFavicon() {
@@ -165,7 +166,8 @@
     const STORAGE_KEYS = {
       USERS: 'debate_platform_users_v4',
       SESSION: 'debate_platform_session_v4',
-      ROOMS: 'debate_platform_rooms_v4'
+      ROOMS: 'debate_platform_rooms_v4',
+      FOLDERS: 'debate_platform_folders_v1'
     };
 
     const SAMPLE_SCHOOLS = [
@@ -354,10 +356,18 @@
             preVotes: {},
             postVotes: {},
             qrVisible: true,
+            preLocked: false,
             debateEnded: false,
+            folderId: '',
+            createdAt: '2026-12-10T09:00:00.000Z',
             updatedAt: new Date().toISOString()
           }
         ]);
+      }
+
+      const folders = loadJSON(STORAGE_KEYS.FOLDERS, null);
+      if (!folders) {
+        saveJSON(STORAGE_KEYS.FOLDERS, {});
       }
     }
 
@@ -381,9 +391,9 @@
       schoolSearching: false,
       selectedRoomId: null,
       audienceRoomId: null,
+      audienceStageParam: 'pre',
       audienceRoomMeta: null,
       audienceStudent: null,
-      audienceTab: 'pre',
       audiencePostDraft: { choice: '', reason: '' },
       showSubmittedModal: false,
       submittedRoomId: null,
@@ -391,9 +401,18 @@
       coAdminFeedback: '',
       invitingCoAdmin: false,
       activeRoomTab: 'timer',
+      activeQrTab: 'pre',
       showDebateEndModal: false,
       syncingReport: false,
       syncingRooms: false,
+      dashboardSortBy: 'date',
+      dashboardSortOrder: 'desc',
+      selectedFolderId: 'all',
+      newFolderName: '',
+      showNewFolderInput: false,
+      renamingFolderId: null,
+      renameFolderDraft: '',
+      roomActionModal: null,
       toast: ''
     };
 
@@ -409,6 +428,19 @@
       }, 2600);
     }
 
+    function renderGlobalFooter() {
+      return `
+        <footer class="px-4 sm:px-6 py-5 text-center text-xs text-neutral-500 border-t border-[#E7E1DA] bg-white/80 leading-relaxed">
+          <div>
+            문의사항이나 오류 제보는 <a href="mailto:${CONTACT_EMAIL}" class="font-semibold text-[#9C5A32] underline">${CONTACT_EMAIL}</a>로 보내주시면 추후 업데이트에 소중히 반영하겠습니다.
+          </div>
+          <div class="mt-1 text-neutral-400">
+            더 나은 토론 수업을 위한 소중한 의견에 진심으로 감사드립니다.
+          </div>
+        </footer>
+      `;
+    }
+
     function getCurrentUser() {
       return loadJSON(STORAGE_KEYS.SESSION, null);
     }
@@ -417,11 +449,36 @@
       return loadJSON(STORAGE_KEYS.ROOMS, []);
     }
 
+    function getUserFolders(userId) {
+      if (!userId) return [];
+      const all = loadJSON(STORAGE_KEYS.FOLDERS, {});
+      const list = all[String(userId).trim().toLowerCase()];
+      return Array.isArray(list) ? list : [];
+    }
+
+    function saveUserFolders(userId, folders) {
+      if (!userId) return;
+      const all = loadJSON(STORAGE_KEYS.FOLDERS, {});
+      all[String(userId).trim().toLowerCase()] = folders;
+      saveJSON(STORAGE_KEYS.FOLDERS, all);
+    }
+
+    function formatKoreanDate(isoStr) {
+      if (!isoStr) return '-';
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return '-';
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}.${mm}.${dd}`;
+    }
+
     function normalizeRoomObj(raw) {
       if (!raw || !raw.id) return null;
       const presetKey = raw.preset && PRESETS[raw.preset] ? raw.preset : 'cross_examination';
       const fallbackStages = JSON.parse(JSON.stringify(PRESETS[presetKey].stages));
       const stages = Array.isArray(raw.stages) && raw.stages.length > 0 ? raw.stages : fallbackStages;
+      const createdAt = raw.createdAt || raw.updatedAt || new Date().toISOString();
       return {
         id: String(raw.id),
         title: String(raw.title || '제목 없는 토론 방'),
@@ -442,8 +499,11 @@
         preVotes: raw.preVotes && typeof raw.preVotes === 'object' ? raw.preVotes : {},
         postVotes: raw.postVotes && typeof raw.postVotes === 'object' ? raw.postVotes : {},
         qrVisible: raw.qrVisible === false ? false : true,
+        preLocked: Boolean(raw.preLocked),
         debateEnded: Boolean(raw.debateEnded),
-        updatedAt: raw.updatedAt || new Date().toISOString()
+        folderId: String(raw.folderId || ''),
+        createdAt,
+        updatedAt: raw.updatedAt || createdAt
       };
     }
 
@@ -463,11 +523,17 @@
         ...(b.coAdmins || [])
       ].filter(Boolean)));
 
+      const aCreated = Date.parse(a.createdAt || 0) || Date.now();
+      const bCreated = Date.parse(b.createdAt || 0) || Date.now();
+
       return {
         ...older,
         ...newer,
+        folderId: a.folderId || newer.folderId || older.folderId || '',
+        createdAt: new Date(Math.min(aCreated, bCreated)).toISOString(),
         ownerId: newer.ownerId || older.ownerId,
         coAdmins: mergedCoAdmins,
+        preLocked: Boolean(a.preLocked || b.preLocked),
         preVotes: { ...(older.preVotes || {}), ...(newer.preVotes || {}) },
         postVotes: { ...(older.postVotes || {}), ...(newer.postVotes || {}) },
         updatedAt: new Date(Math.max(aTime, bTime)).toISOString()
@@ -540,7 +606,7 @@
       } catch {}
 
       const mergedList = Array.from(roomMap.values()).sort((a, b) => {
-        return (Date.parse(b.updatedAt || 0) || 0) - (Date.parse(a.updatedAt || 0) || 0);
+        return (Date.parse(b.createdAt || 0) || 0) - (Date.parse(a.createdAt || 0) || 0);
       });
       saveJSON(STORAGE_KEYS.ROOMS, mergedList);
 
@@ -681,9 +747,10 @@
       return `${role || '사회자'} · ${room.moderator || '사회자'}`;
     }
 
-    function getAudienceUrl(roomId) {
+    function getAudienceUrl(roomId, stageType = 'pre') {
       const base = window.location.href.split('#')[0].split('?')[0];
-      return `${base}?room=${encodeURIComponent(roomId)}&view=audience`;
+      const stage = stageType === 'post' ? 'post' : 'pre';
+      return `${base}?room=${encodeURIComponent(roomId)}&view=audience&stage=${stage}`;
     }
 
     function renderCleanQrCode(containerEl, text, sizePx) {
@@ -783,6 +850,7 @@
                 remainingSec: 0,
                 isRunning: false,
                 debateEnded: true,
+                preLocked: true,
                 elapsedTotalSec: nextElapsed
               };
             }
@@ -793,6 +861,9 @@
           saveJSON(STORAGE_KEYS.ROOMS, nextRooms);
           if (justFinishedRoomId && state.selectedRoomId === justFinishedRoomId) {
             state.showDebateEndModal = true;
+            state.activeQrTab = 'post';
+            const finishedObj = nextRooms.find(x => x.id === justFinishedRoomId);
+            if (finishedObj) syncRoomToSheet(finishedObj);
           }
           if (state.view === 'room') {
             render();
@@ -807,23 +878,27 @@
       const params = new URLSearchParams(window.location.search);
       let roomId = params.get('room');
       let view = params.get('view');
+      let stage = params.get('stage');
 
       if (!roomId && window.location.hash) {
         const hashStr = window.location.hash.replace(/^#/, '');
         const hp = new URLSearchParams(hashStr);
         roomId = hp.get('room');
         view = hp.get('view');
+        stage = hp.get('stage');
       }
 
       if (roomId && view === 'audience') {
         const existing = getRooms().find(r => r.id === roomId);
         state.audienceRoomId = roomId;
+        state.audienceStageParam = stage === 'post' ? 'post' : 'pre';
         state.audienceRoomMeta = existing || {
           id: roomId,
           title: '',
           motion: '',
           proLabel: '찬성',
           conLabel: '반대',
+          preLocked: false,
           preVotes: {},
           postVotes: {}
         };
@@ -1096,9 +1171,7 @@
             </div>
           </main>
 
-          <footer class="px-4 sm:px-6 py-4 text-center text-xs text-neutral-500 border-t border-[#E7E1DA] bg-white/70">
-            계정, 토론 방 및 투표 데이터는 구글 시트 및 브라우저 저장소에 동기화됩니다.
-          </footer>
+          ${renderGlobalFooter()}
         </div>
         ${state.showForgotModal ? renderForgotModal() : ''}
       `;
@@ -1161,6 +1234,50 @@
       `;
     }
 
+    function renderRoomActionModal(user) {
+      const modal = state.roomActionModal;
+      if (!modal) return '';
+      const room = getRooms().find(r => r.id === modal.roomId);
+      if (!room) return '';
+      const folders = getUserFolders(user.id);
+      const isMove = modal.type === 'move';
+      const title = isMove ? '토론 방 폴더 이동' : '토론 방 복제(복사)';
+      const desc = isMove
+        ? `“${room.title}” 방을 이동할 위치를 선택하세요.`
+        : `“${room.title}” 방을 복사하여 저장할 폴더를 선택하세요. (설정과 논제가 그대로 복제됩니다.)`;
+
+      return `
+        <div class="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
+          <div class="w-full max-w-md bg-white rounded-3xl border border-[#E7E1DA] shadow-xl overflow-hidden">
+            <div class="brand-dark px-6 py-4 flex items-center justify-between">
+              <h2 class="text-base font-bold text-white">${title}</h2>
+              <button type="button" onclick="closeRoomActionModal()" class="text-neutral-400 hover:text-white text-lg">✕</button>
+            </div>
+            <div class="p-6 space-y-4">
+              <p class="text-xs text-neutral-600 leading-relaxed">${escapeHtml(desc)}</p>
+              <div class="space-y-2 max-h-60 overflow-y-auto custom-scroll">
+                <button type="button" onclick="executeRoomFolderAction('${room.id}', '', '${modal.type}')"
+                  class="w-full text-left px-4 py-3 rounded-2xl border border-[#DDD5CC] hover:border-[#C67C4E] hover:bg-[#FAF8F6] flex items-center justify-between">
+                  <span class="text-sm font-semibold text-neutral-800">미분류 (기본 목록)</span>
+                  ${isMove && !room.folderId ? '<span class="text-[11px] font-bold text-[#9C5A32]">현재 위치</span>' : ''}
+                </button>
+                ${folders.map(f => `
+                  <button type="button" onclick="executeRoomFolderAction('${room.id}', '${escapeHtml(f.id)}', '${modal.type}')"
+                    class="w-full text-left px-4 py-3 rounded-2xl border border-[#DDD5CC] hover:border-[#C67C4E] hover:bg-[#FAF8F6] flex items-center justify-between">
+                    <span class="text-sm font-semibold text-neutral-800">📁 ${escapeHtml(f.name)}</span>
+                    ${isMove && room.folderId === f.id ? '<span class="text-[11px] font-bold text-[#9C5A32]">현재 위치</span>' : ''}
+                  </button>
+                `).join('')}
+              </div>
+              <button type="button" onclick="closeRoomActionModal()" class="w-full py-2.5 rounded-xl border border-[#DDD5CC] text-xs font-semibold text-neutral-700">
+                취소
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderDashboard() {
       const user = getCurrentUser();
       if (!user) {
@@ -1169,102 +1286,233 @@
       }
       const uid = String(user.id || '').trim().toLowerCase();
       const allRooms = getRooms();
-      const myRooms = allRooms.filter(r => {
+      const folders = getUserFolders(user.id);
+      const validFolderIds = new Set(folders.map(f => f.id));
+
+      const myRoomsAll = allRooms.filter(r => {
         const ownerMatch = String(r.ownerId || '').trim().toLowerCase() === uid;
         const coAdminMatch = (r.coAdmins || []).some(cid => String(cid || '').trim().toLowerCase() === uid);
         return ownerMatch || coAdminMatch;
       });
 
+      let filteredRooms = myRoomsAll;
+      if (state.selectedFolderId === 'unassigned') {
+        filteredRooms = myRoomsAll.filter(r => !r.folderId || !validFolderIds.has(r.folderId));
+      } else if (state.selectedFolderId !== 'all') {
+        filteredRooms = myRoomsAll.filter(r => r.folderId === state.selectedFolderId);
+      }
+
+      const sortedRooms = [...filteredRooms].sort((a, b) => {
+        if (state.dashboardSortBy === 'title') {
+          const cmp = String(a.title || '').localeCompare(String(b.title || ''), 'ko');
+          return state.dashboardSortOrder === 'asc' ? cmp : -cmp;
+        } else {
+          const tA = Date.parse(a.createdAt || a.updatedAt || 0) || 0;
+          const tB = Date.parse(b.createdAt || b.updatedAt || 0) || 0;
+          return state.dashboardSortOrder === 'desc' ? tB - tA : tA - tB;
+        }
+      });
+
+      const currentFolderObj = folders.find(f => f.id === state.selectedFolderId);
+
       return `
-        <div class="min-h-screen flex flex-col bg-[#F6F4F1] w-full overflow-x-hidden">
-          <header class="brand-dark px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800">
-            <div class="flex items-center gap-3 min-w-0">
-              ${renderBrandLogoButton('goDashboard()', '내 토론 방 목록')}
-              <div class="min-w-0">
-                <div class="text-xs text-neutral-400 truncate">${escapeHtml(user.school)}</div>
-                <div class="text-sm sm:text-base font-bold text-white truncate">
-                  ${escapeHtml(user.name)} <span class="text-xs font-normal text-[#E5A982]">(${user.role === 'teacher' ? '교사' : '학생 관리자'} · ${escapeHtml(user.id)})</span>
+        <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1] w-full overflow-x-hidden">
+          <div>
+            <header class="brand-dark px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800">
+              <div class="flex items-center gap-3 min-w-0">
+                ${renderBrandLogoButton('goDashboard()', '내 토론 방 목록')}
+                <div class="min-w-0">
+                  <div class="text-xs text-neutral-400 truncate">${escapeHtml(user.school)}</div>
+                  <div class="text-sm sm:text-base font-bold text-white truncate">
+                    ${escapeHtml(user.name)} <span class="text-xs font-normal text-[#E5A982]">(${user.role === 'teacher' ? '교사' : '학생 관리자'} · ${escapeHtml(user.id)})</span>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div class="flex items-center gap-2">
-              <button type="button" onclick="refreshDashboardRooms()" ${state.syncingRooms ? 'disabled' : ''}
-                class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-neutral-200 whitespace-nowrap">
-                ${state.syncingRooms ? '⏳ 동기화 중...' : '목록 새로고침'}
-              </button>
-              <button type="button" onclick="createNewRoom()" class="px-3.5 py-2 rounded-xl brand-accent text-xs sm:text-sm font-semibold shadow-sm whitespace-nowrap">
-                + 새 토론 방 만들기
-              </button>
-              <button type="button" onclick="logout()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-neutral-200 whitespace-nowrap">
-                로그아웃
-              </button>
-            </div>
-          </header>
-
-          <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex-1">
-            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
-              <div>
-                <h1 class="text-xl sm:text-2xl font-bold text-neutral-900">내 토론 방 목록</h1>
-                <p class="text-xs sm:text-sm text-neutral-600 mt-1">
-                  내가 개설했거나 공동 관리자로 초대된 토론 방만 표시됩니다. 기기 간 계정 동기화를 지원합니다.
-                </p>
-              </div>
-              <div class="text-xs font-semibold px-3.5 py-1.5 rounded-full bg-white border border-[#E7E1DA] text-neutral-700 self-start sm:self-auto">
-                총 ${myRooms.length}개 방 운영 중
-              </div>
-            </div>
-
-            ${myRooms.length === 0 ? `
-              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-10 text-center">
-                <p class="text-base font-semibold text-neutral-800">아직 참여 중인 토론 방이 없습니다.</p>
-                <p class="text-sm text-neutral-500 mt-1 mb-6">새 토론 방을 만들거나 동료 교사·학생 관리자에게 공동 관리자로 초대받아 보세요.</p>
-                <button type="button" onclick="createNewRoom()" class="px-5 py-3 rounded-xl brand-accent text-sm font-semibold">
-                  첫 토론 방 만들기
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="refreshDashboardRooms()" ${state.syncingRooms ? 'disabled' : ''}
+                  class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-neutral-200 whitespace-nowrap">
+                  ${state.syncingRooms ? '⏳ 동기화 중...' : '목록 새로고침'}
+                </button>
+                <button type="button" onclick="createNewRoom()" class="px-3.5 py-2 rounded-xl brand-accent text-xs sm:text-sm font-semibold shadow-sm whitespace-nowrap">
+                  + 새 토론 방 만들기
+                </button>
+                <button type="button" onclick="logout()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-neutral-200 whitespace-nowrap">
+                  로그아웃
                 </button>
               </div>
-            ` : `
-              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                ${myRooms.map(r => {
-                  const stats = computeStats(r);
-                  const isOwner = String(r.ownerId || '').trim().toLowerCase() === uid;
-                  return `
-                    <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 flex flex-col justify-between hover:border-[#C67C4E] transition">
-                      <div>
-                        <div class="flex items-center justify-between gap-2 mb-3">
-                          <span class="px-2.5 py-1 rounded-lg brand-soft text-[11px] font-bold">
-                            ${isOwner ? '주 관리자' : '공동 관리자'}
-                          </span>
-                          <span class="text-xs text-neutral-400 tabular-nums">
-                            청중 ${stats.participantCount}명 · 투표 ${stats.opinionCount}명
-                          </span>
-                        </div>
-                        <h2 class="text-base font-bold text-neutral-900 mb-1.5 break-words">${escapeHtml(r.title)}</h2>
-                        <p class="text-sm text-neutral-600 leading-relaxed mb-4 break-words">“${escapeHtml(r.motion)}”</p>
-                      </div>
+            </header>
 
-                      <div class="pt-4 border-t border-[#F0EAE3] flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                          <button type="button" onclick="openRoom('${r.id}')"
-                            class="px-4 py-2 rounded-xl brand-accent text-xs font-semibold">
-                            입장하기
-                          </button>
-                          <button type="button" onclick="openAudiencePreview('${r.id}')"
-                            class="px-3 py-2 rounded-xl border border-[#DDD5CC] hover:bg-[#FAF8F6] text-xs font-semibold text-neutral-700">
-                            청중 화면
-                          </button>
-                        </div>
-                        <button type="button" onclick="deleteRoom('${r.id}')"
-                          class="px-2.5 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50">
-                          삭제
+            <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+              <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
+                <div>
+                  <h1 class="text-xl sm:text-2xl font-bold text-neutral-900">내 토론 방 목록</h1>
+                  <p class="text-xs sm:text-sm text-neutral-600 mt-1">
+                    폴더별로 토론 방을 분류하고, 날짜순·가나다순으로 정렬해 관리할 수 있습니다.
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="setDashboardSort('date')"
+                    class="px-3.5 py-2 rounded-xl border text-xs font-bold transition ${state.dashboardSortBy === 'date' ? 'brand-dark border-transparent' : 'bg-white border-[#DDD5CC] text-neutral-700 hover:border-[#C67C4E]'}">
+                    날짜순 ${state.dashboardSortBy === 'date' ? (state.dashboardSortOrder === 'desc' ? '↓(최신)' : '↑(오래된)') : ''}
+                  </button>
+                  <button type="button" onclick="setDashboardSort('title')"
+                    class="px-3.5 py-2 rounded-xl border text-xs font-bold transition ${state.dashboardSortBy === 'title' ? 'brand-dark border-transparent' : 'bg-white border-[#DDD5CC] text-neutral-700 hover:border-[#C67C4E]'}">
+                    가나다순 ${state.dashboardSortBy === 'title' ? (state.dashboardSortOrder === 'asc' ? '↓(ㄱ→ㅎ)' : '↑(ㅎ→ㄱ)') : ''}
+                  </button>
+                </div>
+              </div>
+
+              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-4 mb-6 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" onclick="selectFolder('all')"
+                      class="px-3.5 py-1.5 rounded-full text-xs font-bold transition ${state.selectedFolderId === 'all' ? 'brand-accent' : 'bg-[#FAF8F6] text-neutral-700 border border-[#E7E1DA]'}">
+                      전체 (${myRoomsAll.length})
+                    </button>
+                    <button type="button" onclick="selectFolder('unassigned')"
+                      class="px-3.5 py-1.5 rounded-full text-xs font-bold transition ${state.selectedFolderId === 'unassigned' ? 'brand-accent' : 'bg-[#FAF8F6] text-neutral-700 border border-[#E7E1DA]'}">
+                      미분류 (${myRoomsAll.filter(r => !r.folderId || !validFolderIds.has(r.folderId)).length})
+                    </button>
+                    ${folders.map(f => {
+                      const cnt = myRoomsAll.filter(r => r.folderId === f.id).length;
+                      const active = state.selectedFolderId === f.id;
+                      return `
+                        <button type="button" onclick="selectFolder('${escapeHtml(f.id)}')"
+                          class="px-3.5 py-1.5 rounded-full text-xs font-bold transition ${active ? 'brand-accent' : 'bg-[#FAF8F6] text-neutral-700 border border-[#E7E1DA]'}">
+                          📁 ${escapeHtml(f.name)} (${cnt})
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+
+                  <button type="button" onclick="toggleNewFolderInput()"
+                    class="px-3 py-1.5 rounded-xl bg-[#141414] text-white text-xs font-semibold hover:bg-neutral-800 whitespace-nowrap">
+                    + 새 폴더
+                  </button>
+                </div>
+
+                ${state.showNewFolderInput ? `
+                  <form onsubmit="handleCreateFolder(event)" class="flex gap-2 pt-2 border-t border-[#F0EAE3]">
+                    <input type="text" required value="${escapeHtml(state.newFolderName)}"
+                      oninput="state.newFolderName = this.value"
+                      placeholder="새 폴더 이름 입력 (예: 1학년 3반, 국어 수행평가)"
+                      class="flex-1 px-3.5 py-2 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-xs" />
+                    <button type="submit" class="px-4 py-2 rounded-xl brand-accent text-xs font-bold whitespace-nowrap">생성</button>
+                    <button type="button" onclick="toggleNewFolderInput()" class="px-3 py-2 rounded-xl border border-[#DDD5CC] text-xs text-neutral-600 whitespace-nowrap">취소</button>
+                  </form>
+                ` : ''}
+
+                ${currentFolderObj ? `
+                  <div class="pt-2 border-t border-[#F0EAE3] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    ${state.renamingFolderId === currentFolderObj.id ? `
+                      <form onsubmit="handleRenameFolder(event, '${escapeHtml(currentFolderObj.id)}')" class="flex flex-1 gap-2">
+                        <input type="text" required value="${escapeHtml(state.renameFolderDraft)}"
+                          oninput="state.renameFolderDraft = this.value"
+                          class="flex-1 px-3 py-1.5 rounded-lg border border-[#DDD5CC] bg-[#FAF8F6] text-xs" />
+                        <button type="submit" class="px-3 py-1.5 rounded-lg brand-accent font-bold">저장</button>
+                        <button type="button" onclick="cancelRenameFolder()" class="px-2.5 py-1.5 rounded-lg border border-[#DDD5CC]">취소</button>
+                      </form>
+                    ` : `
+                      <span class="font-semibold text-neutral-700">선택된 폴더: <strong>📁 ${escapeHtml(currentFolderObj.name)}</strong></span>
+                      <div class="flex items-center gap-2">
+                        <button type="button" onclick="startRenameFolder('${escapeHtml(currentFolderObj.id)}', '${escapeHtml(currentFolderObj.name)}')"
+                          class="px-2.5 py-1 rounded-lg border border-[#DDD5CC] hover:bg-[#FAF8F6] font-semibold text-neutral-700">
+                          이름 변경
+                        </button>
+                        <button type="button" onclick="deleteFolder('${escapeHtml(currentFolderObj.id)}')"
+                          class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 font-semibold">
+                          폴더 삭제
                         </button>
                       </div>
-                    </div>
-                  `;
-                }).join('')}
+                    `}
+                  </div>
+                ` : ''}
               </div>
-            `}
-          </main>
+
+              ${sortedRooms.length === 0 ? `
+                <div class="bg-white rounded-3xl border border-[#E7E1DA] p-10 text-center">
+                  <p class="text-base font-semibold text-neutral-800">표시할 토론 방이 없습니다.</p>
+                  <p class="text-sm text-neutral-500 mt-1 mb-6">새 토론 방을 만들거나 다른 폴더 탭을 확인해 주세요.</p>
+                  <button type="button" onclick="createNewRoom()" class="px-5 py-3 rounded-xl brand-accent text-sm font-semibold">
+                    새 토론 방 만들기
+                  </button>
+                </div>
+              ` : `
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  ${sortedRooms.map(r => {
+                    const stats = computeStats(r);
+                    const isOwner = String(r.ownerId || '').trim().toLowerCase() === uid;
+                    const folderObj = folders.find(f => f.id === r.folderId);
+                    const createdLabel = formatKoreanDate(r.createdAt);
+                    return `
+                      <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 flex flex-col justify-between hover:border-[#C67C4E] transition">
+                        <div>
+                          <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2.5">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                              <span class="px-2.5 py-0.5 rounded-lg brand-soft text-[11px] font-bold">
+                                ${isOwner ? '주 관리자' : '공동 관리자'}
+                              </span>
+                              ${folderObj ? `
+                                <span class="px-2 py-0.5 rounded-lg bg-neutral-100 text-neutral-700 text-[11px] font-semibold">
+                                  📁 ${escapeHtml(folderObj.name)}
+                                </span>
+                              ` : ''}
+                            </div>
+                            <span class="text-[11px] text-neutral-400 tabular-nums">
+                              생성 ${createdLabel}
+                            </span>
+                          </div>
+                          <h2 class="text-base font-bold text-neutral-900 mb-1.5 break-words">${escapeHtml(r.title)}</h2>
+                          <p class="text-sm text-neutral-600 leading-relaxed mb-3 break-words">“${escapeHtml(r.motion)}”</p>
+                          <div class="text-[11px] text-neutral-400 tabular-nums mb-3">
+                            청중 참여 ${stats.participantCount}명 · 사후 의견 ${stats.opinionCount}명
+                          </div>
+                        </div>
+
+                        <div class="pt-3.5 border-t border-[#F0EAE3] space-y-2.5">
+                          <div class="flex items-center justify-between gap-1.5">
+                            <button type="button" onclick="openRoom('${r.id}')"
+                              class="flex-1 py-2 rounded-xl brand-accent text-xs font-semibold">
+                              입장하기
+                            </button>
+                            <button type="button" onclick="openAudiencePreview('${r.id}', 'pre')"
+                              class="px-2.5 py-2 rounded-xl border border-[#DDD5CC] hover:bg-[#FAF8F6] text-xs font-semibold text-neutral-700">
+                              사전화면
+                            </button>
+                            <button type="button" onclick="openAudiencePreview('${r.id}', 'post')"
+                              class="px-2.5 py-2 rounded-xl border border-[#DDD5CC] hover:bg-[#FAF8F6] text-xs font-semibold text-neutral-700">
+                              사후화면
+                            </button>
+                          </div>
+
+                          <div class="flex items-center justify-between gap-1.5 pt-1 text-[11px]">
+                            <div class="flex items-center gap-1.5">
+                              <button type="button" onclick="openRoomActionModal('${r.id}', 'move')"
+                                class="px-2.5 py-1.5 rounded-lg bg-[#FAF8F6] border border-[#E7E1DA] hover:border-[#C67C4E] font-semibold text-neutral-700">
+                                이동
+                              </button>
+                              <button type="button" onclick="openRoomActionModal('${r.id}', 'copy')"
+                                class="px-2.5 py-1.5 rounded-lg bg-[#FAF8F6] border border-[#E7E1DA] hover:border-[#C67C4E] font-semibold text-neutral-700">
+                                복사
+                              </button>
+                            </div>
+                            <button type="button" onclick="deleteRoom('${r.id}')"
+                              class="px-2.5 py-1.5 rounded-lg font-semibold text-rose-600 hover:bg-rose-50">
+                              삭제
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </main>
+          </div>
+
+          ${renderGlobalFooter()}
         </div>
+        ${renderRoomActionModal(user)}
       `;
     }
 
@@ -1291,58 +1539,67 @@
           : 'bg-neutral-200 text-neutral-800 border-neutral-300';
 
       return `
-        <div class="min-h-screen flex flex-col bg-[#F6F4F1] w-full overflow-x-hidden">
-          <header class="brand-dark px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800">
-            <div class="flex items-center gap-2.5 min-w-0">
-              ${renderBrandLogoButton('goDashboard()', '내 토론 방 목록으로 돌아가기')}
-              <button type="button" onclick="goDashboard()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white shrink-0">
-                ← 목록
-              </button>
-              <div class="min-w-0">
-                <div class="text-xs text-neutral-400 truncate">${escapeHtml(user.name)} (${escapeHtml(user.id)}) · 자동 저장됨</div>
-                <div class="text-sm sm:text-base font-bold text-white truncate">${escapeHtml(room.title)}</div>
+        <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1] w-full overflow-x-hidden">
+          <div>
+            <header class="brand-dark px-4 sm:px-6 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-neutral-800">
+              <div class="flex items-center gap-2.5 min-w-0">
+                ${renderBrandLogoButton('goDashboard()', '내 토론 방 목록으로 돌아가기')}
+                <button type="button" onclick="goDashboard()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white shrink-0">
+                  ← 목록
+                </button>
+                <div class="min-w-0">
+                  <div class="text-xs text-neutral-400 truncate">${escapeHtml(user.name)} (${escapeHtml(user.id)}) · 자동 저장됨</div>
+                  <div class="text-sm sm:text-base font-bold text-white truncate">${escapeHtml(room.title)}</div>
+                </div>
               </div>
-            </div>
 
-            <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-              <button type="button" onclick="setRoomTab('timer')"
-                class="flex-1 sm:flex-initial px-3 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap ${state.activeRoomTab === 'timer' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
-                토론 진행 타이머
-              </button>
-              <button type="button" onclick="setRoomTab('settings')"
-                class="flex-1 sm:flex-initial px-3 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap ${state.activeRoomTab === 'settings' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
-                방 설정 · 공동관리자
-              </button>
-              <button type="button" onclick="setRoomTab('report')"
-                class="flex-1 sm:flex-initial px-3 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap ${state.activeRoomTab === 'report' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
-                토론 결과 리포트
-              </button>
-              <button type="button" onclick="toggleQrVisibility('${room.id}')"
-                class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-[#E5A982] whitespace-nowrap">
-                ${room.qrVisible !== false ? '청중 QR 숨기기' : '청중 QR 보기'}
-              </button>
-            </div>
-          </header>
-
-          <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 flex-1">
-            <section class="bg-white rounded-3xl border border-[#E7E1DA] px-4 sm:px-6 py-5 sm:py-7 mb-6 text-center">
-              <div class="inline-block px-3 py-1 rounded-full brand-soft text-xs font-bold mb-2">
-                토론 논제
+              <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch gap-2 w-full lg:w-auto">
+                <button type="button" onclick="setRoomTab('timer')"
+                  class="px-3 py-2.5 rounded-xl text-xs font-semibold leading-tight text-center transition ${state.activeRoomTab === 'timer' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
+                  <span class="block sm:inline">토론 진행</span>
+                  <span class="block sm:inline"> 타이머</span>
+                </button>
+                <button type="button" onclick="setRoomTab('settings')"
+                  class="px-3 py-2.5 rounded-xl text-xs font-semibold leading-tight text-center transition ${state.activeRoomTab === 'settings' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
+                  <span class="block sm:inline">방 설정 ·</span>
+                  <span class="block sm:inline"> 공동관리자</span>
+                </button>
+                <button type="button" onclick="setRoomTab('report')"
+                  class="px-3 py-2.5 rounded-xl text-xs font-semibold leading-tight text-center transition ${state.activeRoomTab === 'report' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
+                  <span class="block sm:inline">토론 결과</span>
+                  <span class="block sm:inline"> 리포트</span>
+                </button>
+                <button type="button" onclick="toggleQrVisibility('${room.id}')"
+                  class="px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold leading-tight text-center text-[#E5A982]">
+                  ${room.qrVisible !== false
+                    ? '<span class="block sm:inline">청중 QR</span><span class="block sm:inline"> 숨기기</span>'
+                    : '<span class="block sm:inline">청중 QR</span><span class="block sm:inline"> 보기</span>'}
+                </button>
               </div>
-              <h1 class="text-lg sm:text-3xl font-extrabold text-neutral-950 leading-snug max-w-4xl mx-auto break-words">
-                “${escapeHtml(room.motion)}”
-              </h1>
-              <div class="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-neutral-500">
-                <span>사회자: <strong class="text-neutral-800">${escapeHtml(room.moderator || '미지정')}</strong></span>
-                <span>${escapeHtml(labels.pro)}: <strong class="text-neutral-800">${escapeHtml((room.proSpeakers || []).join(', ') || '미지정')}</strong></span>
-                <span>${escapeHtml(labels.con)}: <strong class="text-neutral-800">${escapeHtml((room.conSpeakers || []).join(', ') || '미지정')}</strong></span>
-              </div>
-            </section>
+            </header>
 
-            ${state.activeRoomTab === 'timer' ? renderTimerWorkspace(room, currentStage, speakerLabel, sideBadgeClass, stats) : ''}
-            ${state.activeRoomTab === 'settings' ? renderSettingsWorkspace(room) : ''}
-            ${state.activeRoomTab === 'report' ? renderReportWorkspace(room, stats) : ''}
-          </main>
+            <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6">
+              <section class="bg-white rounded-3xl border border-[#E7E1DA] px-4 sm:px-6 py-5 sm:py-7 mb-6 text-center">
+                <div class="inline-block px-3 py-1 rounded-full brand-soft text-xs font-bold mb-2">
+                  토론 논제
+                </div>
+                <h1 class="text-lg sm:text-3xl font-extrabold text-neutral-950 leading-snug max-w-4xl mx-auto break-words">
+                  “${escapeHtml(room.motion)}”
+                </h1>
+                <div class="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-neutral-500">
+                  <span>사회자: <strong class="text-neutral-800">${escapeHtml(room.moderator || '미지정')}</strong></span>
+                  <span>${escapeHtml(labels.pro)}: <strong class="text-neutral-800">${escapeHtml((room.proSpeakers || []).join(', ') || '미지정')}</strong></span>
+                  <span>${escapeHtml(labels.con)}: <strong class="text-neutral-800">${escapeHtml((room.conSpeakers || []).join(', ') || '미지정')}</strong></span>
+                </div>
+              </section>
+
+              ${state.activeRoomTab === 'timer' ? renderTimerWorkspace(room, currentStage, speakerLabel, sideBadgeClass, stats) : ''}
+              ${state.activeRoomTab === 'settings' ? renderSettingsWorkspace(room) : ''}
+              ${state.activeRoomTab === 'report' ? renderReportWorkspace(room, stats) : ''}
+            </main>
+          </div>
+
+          ${renderGlobalFooter()}
         </div>
         ${state.showDebateEndModal ? renderDebateEndModal(room) : ''}
       `;
@@ -1353,7 +1610,7 @@
         <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div class="w-full max-w-md bg-white rounded-3xl border border-[#E7E1DA] shadow-2xl overflow-hidden text-center">
             <div class="brand-dark px-6 py-5 flex items-center justify-between">
-              <span class="text-xs font-bold uppercase tracking-wider text-[#E5A982]">Debate Completed</span>
+              <span class="text-xs font-bold uppercase tracking-wider text-[#E5A982]">Debate Completed · 사후 투표 QR</span>
               <button type="button" onclick="closeDebateEndModal()" class="text-neutral-400 hover:text-white text-lg">✕</button>
             </div>
             <div class="p-6 sm:p-7 space-y-5">
@@ -1362,7 +1619,7 @@
                   토론이 끝났습니다.
                 </h2>
                 <p class="text-sm text-neutral-600 mt-2 leading-relaxed">
-                  토론을 듣고 난 후 <strong>자신의 의견과 그 이유</strong>를 적어서 제출해주세요.
+                  토론을 듣고 난 후 <strong>자신의 최종 의견과 그 이유</strong>를 아래 사후 전용 QR코드로 제출해 주세요.
                 </p>
               </div>
 
@@ -1370,7 +1627,7 @@
                 <div class="qr-clean-frame">
                   <div id="end-modal-qr-box"></div>
                 </div>
-                <span class="text-[11px] text-neutral-500 mt-2.5">스마트폰 카메라로 QR코드를 스캔해 사후 의견을 제출하세요</span>
+                <span class="text-[11px] font-semibold text-[#9C5A32] mt-2.5">토론 후(사후) 의견 제출 전용 QR코드</span>
               </div>
 
               <div class="pt-3 border-t border-[#F0EAE3] space-y-2.5">
@@ -1389,6 +1646,8 @@
     function renderTimerWorkspace(room, currentStage, speakerLabel, sideBadgeClass, stats) {
       const hasQr = room.qrVisible !== false;
       const isLastStage = room.currentStageIdx >= room.stages.length - 1;
+      const qrStage = state.activeQrTab === 'post' ? 'post' : 'pre';
+
       return `
         <div class="grid grid-cols-1 ${hasQr ? 'lg:grid-cols-12' : 'lg:grid-cols-1'} gap-6 items-start">
           <div class="${hasQr ? 'lg:col-span-8' : 'max-w-4xl mx-auto w-full'} space-y-6 min-w-0">
@@ -1435,7 +1694,7 @@
                 ` : `
                   <button type="button" onclick="finishDebateNow('${room.id}')"
                     class="px-4 py-3 rounded-2xl bg-[#141414] hover:bg-neutral-800 text-xs font-bold text-[#E5A982]">
-                    토론 종료 및 청중 의견 안내
+                    토론 종료 및 사후 QR 안내
                   </button>
                 `}
               </div>
@@ -1466,14 +1725,38 @@
           ${hasQr ? `
             <aside class="lg:col-span-4 bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-4 min-w-0">
               <div class="flex items-center justify-between">
-                <h2 class="text-sm font-bold text-neutral-900">청중 참여 QR코드</h2>
+                <h2 class="text-sm font-bold text-neutral-900">청중 참여 QR코드 (사전 / 사후 분리)</h2>
                 <button type="button" onclick="toggleQrVisibility('${room.id}')" class="text-xs font-semibold text-neutral-500 hover:text-neutral-900">
                   접기 ✕
                 </button>
               </div>
-              <p class="text-xs text-neutral-600 leading-relaxed">
-                청중 학생이 QR코드를 스캔하거나 링크로 접속해 <strong>학번과 실명</strong>을 입력하면 로그인 없이 사전·사후 투표에 참여할 수 있습니다.
-              </p>
+
+              <div class="grid grid-cols-2 gap-1.5 bg-[#FAF8F6] p-1 rounded-2xl border border-[#ECE6DF]">
+                <button type="button" onclick="setActiveQrTab('pre')"
+                  class="py-2 rounded-xl text-xs font-bold transition ${qrStage === 'pre' ? 'brand-accent' : 'text-neutral-600'}">
+                  1. 사전 입장 QR
+                </button>
+                <button type="button" onclick="setActiveQrTab('post')"
+                  class="py-2 rounded-xl text-xs font-bold transition ${qrStage === 'post' ? 'brand-accent' : 'text-neutral-600'}">
+                  2. 사후 의견 QR
+                </button>
+              </div>
+
+              ${qrStage === 'pre' ? `
+                <div class="flex items-center justify-between px-3 py-2 rounded-xl ${room.preLocked ? 'bg-rose-50 text-rose-800 border border-rose-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'} text-xs">
+                  <span class="font-semibold">${room.preLocked ? '🔒 사전 투표 마감됨' : '🟢 사전 투표 진행 중'}</span>
+                  <button type="button" onclick="togglePreLock('${room.id}')" class="underline font-bold">
+                    ${room.preLocked ? '다시 열기' : '지금 마감'}
+                  </button>
+                </div>
+                <p class="text-xs text-neutral-600 leading-relaxed">
+                  토론 시작 전에 스캔하는 <strong>사전 전용 QR</strong>입니다. 첫 타이머가 시작되면 자동으로 마감되어 사후에 사전 입장을 고칠 수 없습니다.
+                </p>
+              ` : `
+                <p class="text-xs text-neutral-600 leading-relaxed">
+                  토론이 끝난 뒤 스캔하는 <strong>사후 전용 QR</strong>입니다. 최종 입장과 판단 이유를 제출받습니다.
+                </p>
+              `}
 
               <div class="flex justify-center py-4 bg-[#FAF8F6] rounded-2xl border border-[#ECE6DF]">
                 <div class="qr-clean-frame">
@@ -1482,11 +1765,11 @@
               </div>
 
               <div class="space-y-2">
-                <div class="text-[11px] font-semibold text-neutral-500">청중 접속 링크</div>
+                <div class="text-[11px] font-semibold text-neutral-500">${qrStage === 'pre' ? '사전 입장 전용 링크' : '사후 의견 전용 링크'}</div>
                 <div class="flex gap-2 min-w-0">
-                  <input type="text" readonly value="${escapeHtml(getAudienceUrl(room.id))}"
+                  <input type="text" readonly value="${escapeHtml(getAudienceUrl(room.id, qrStage))}"
                     class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-xs text-neutral-700" />
-                  <button type="button" onclick="copyAudienceLink('${room.id}')"
+                  <button type="button" onclick="copyAudienceLink('${room.id}', '${qrStage}')"
                     class="px-3 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold whitespace-nowrap shrink-0">
                     복사
                   </button>
@@ -1494,13 +1777,13 @@
               </div>
 
               <div class="pt-3 border-t border-[#F0EAE3] flex items-center justify-between text-xs">
-                <span class="text-neutral-500">참여 청중 / 의견 제출</span>
-                <span class="font-bold text-neutral-900 tabular-nums">${stats.participantCount}명 / ${stats.opinionCount}명</span>
+                <span class="text-neutral-500">사전 참여 / 사후 의견 제출</span>
+                <span class="font-bold text-neutral-900 tabular-nums">${Object.keys(room.preVotes || {}).length}명 / ${stats.opinionCount}명</span>
               </div>
 
-              <button type="button" onclick="openAudiencePreview('${room.id}')"
+              <button type="button" onclick="openAudiencePreview('${room.id}', '${qrStage}')"
                 class="w-full py-2.5 rounded-xl border border-[#C67C4E] text-[#9C5A32] hover:bg-[#F4ECE6] text-xs font-bold">
-                청중 화면 바로 보기
+                ${qrStage === 'pre' ? '사전 청중 화면 바로 보기' : '사후 청중 화면 바로 보기'}
               </button>
             </aside>
           ` : ''}
@@ -1793,7 +2076,7 @@
                         <tr class="border-b border-[#F2EDE7]">
                           <td class="py-2.5 px-3 tabular-nums">${escapeHtml(pv.studentId)}</td>
                           <td class="py-2.5 px-3 font-semibold">${escapeHtml(pv.studentName)}</td>
-                          <td class="py-2.5 px-3">${preChoice === 'pro' ? escapeHtml(labels.pro) : preChoice === 'con' ? escapeHtml(labels.con) : '-'}</td>
+                          <td class="py-2.5 px-3">${preChoice === 'pro' ? escapeHtml(labels.pro) : preChoice === 'con' ? escapeHtml(labels.con) : '사전 미참여'}</td>
                           <td class="py-2.5 px-3 font-bold ${pv.choice === 'pro' ? 'text-emerald-700' : 'text-amber-800'}">${pv.choice === 'pro' ? escapeHtml(labels.pro) : escapeHtml(labels.con)}</td>
                           <td class="py-2.5 px-3 text-neutral-700">${escapeHtml(pv.reason || '')}</td>
                           <td class="py-2.5 px-3 whitespace-nowrap">
@@ -1814,7 +2097,7 @@
       `;
     }
 
-    function renderSubmittedModal(roomId) {
+    function renderSubmittedModal() {
       return `
         <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div class="w-full max-w-md bg-white rounded-3xl border border-[#E7E1DA] shadow-2xl overflow-hidden text-center">
@@ -1854,6 +2137,7 @@
         motion: '',
         proLabel: '찬성',
         conLabel: '반대',
+        preLocked: false,
         preVotes: {},
         postVotes: {}
       };
@@ -1867,6 +2151,7 @@
       const labels = getSideLabels(room);
       const isAdminSession = !!getCurrentUser();
       const motionText = (room.motion || '').trim() || '토론 논제 불러오는 중...';
+      const isPostMode = state.audienceStageParam === 'post';
 
       const navActionsHtml = `
         <div class="bg-white rounded-3xl border border-[#E7E1DA] p-4 flex flex-col sm:flex-row items-center justify-between gap-2.5">
@@ -1887,48 +2172,59 @@
       if (!state.audienceStudent) {
         return `
           <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1] w-full overflow-x-hidden">
-            <header class="brand-dark px-4 sm:px-5 py-4 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2.5 min-w-0">
-                ${renderBrandLogoButton('handleTopLogoClick()', '내 토론 방 목록')}
-                <div class="text-sm font-bold text-white truncate">청중 토론 참여 입장</div>
-              </div>
-              ${isAdminSession ? `
-                <button type="button" onclick="exitAudienceToRoom('${room.id}')" class="text-xs text-[#E5A982] font-semibold whitespace-nowrap">
-                  관리자 화면으로 돌아가기
-                </button>
-              ` : ''}
-            </header>
-
-            <main class="flex-1 flex items-center justify-center p-3 sm:p-4 w-full">
-              <div class="w-full max-w-md space-y-4">
-                <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-7">
-                  <div class="text-xs font-bold text-[#9C5A32] mb-1">토론 논제</div>
-                  <h1 class="text-base sm:text-lg font-extrabold text-neutral-950 mb-4 leading-snug break-words">“${escapeHtml(motionText)}”</h1>
-                  <div class="p-3.5 rounded-2xl bg-[#F4ECE6] text-xs text-neutral-800 leading-relaxed mb-5">
-                    <strong>참여 안내:</strong> 청중 의견 집계와 결과 기록을 위해 반드시 <strong>학번(4자리 또는 5자리)</strong>과 <strong>실명</strong>을 정확히 입력해 주세요.
+            <div>
+              <header class="brand-dark px-4 sm:px-5 py-4 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  ${renderBrandLogoButton('handleTopLogoClick()', '내 토론 방 목록')}
+                  <div class="text-sm font-bold text-white truncate">
+                    ${isPostMode ? '토론 후(사후) 청중 의견 제출' : '토론 전(사전) 청중 입장 선택'}
                   </div>
-
-                  <form onsubmit="handleAudienceLogin(event, '${room.id}')" class="space-y-4">
-                    <div>
-                      <label class="block text-xs font-semibold text-neutral-600 mb-1">학번 (필수 · 4자리 또는 5자리)</label>
-                      <input id="aud-id" type="text" required placeholder="예: 2104 또는 10514"
-                        class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
-                    </div>
-                    <div>
-                      <label class="block text-xs font-semibold text-neutral-600 mb-1">이름 / 실명 (필수)</label>
-                      <input id="aud-name" type="text" required placeholder="실명을 입력하세요"
-                        class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
-                    </div>
-                    <button type="submit" class="w-full py-3.5 rounded-xl brand-accent text-sm font-bold">
-                      청중 참여 시작하기
-                    </button>
-                  </form>
                 </div>
-                ${navActionsHtml}
-              </div>
-            </main>
+                ${isAdminSession ? `
+                  <button type="button" onclick="exitAudienceToRoom('${room.id}')" class="text-xs text-[#E5A982] font-semibold whitespace-nowrap">
+                    관리자 화면으로 돌아가기
+                  </button>
+                ` : ''}
+              </header>
+
+              <main class="flex items-center justify-center p-3 sm:p-6 w-full">
+                <div class="w-full max-w-md space-y-4">
+                  <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-7">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                      <span class="text-xs font-bold text-[#9C5A32]">토론 논제</span>
+                      <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isPostMode ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}">
+                        ${isPostMode ? '사후 전용 QR' : '사전 전용 QR'}
+                      </span>
+                    </div>
+                    <h1 class="text-base sm:text-lg font-extrabold text-neutral-950 mb-4 leading-snug break-words">“${escapeHtml(motionText)}”</h1>
+                    <div class="p-3.5 rounded-2xl bg-[#F4ECE6] text-xs text-neutral-800 leading-relaxed mb-5">
+                      <strong>참여 안내:</strong> 청중 의견 집계와 결과 기록을 위해 반드시 <strong>학번(4자리 또는 5자리)</strong>과 <strong>실명</strong>을 정확히 입력해 주세요.
+                    </div>
+
+                    <form onsubmit="handleAudienceLogin(event, '${room.id}')" class="space-y-4">
+                      <div>
+                        <label class="block text-xs font-semibold text-neutral-600 mb-1">학번 (필수 · 4자리 또는 5자리)</label>
+                        <input id="aud-id" type="text" required placeholder="예: 2104 또는 10514"
+                          class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+                      </div>
+                      <div>
+                        <label class="block text-xs font-semibold text-neutral-600 mb-1">이름 / 실명 (필수)</label>
+                        <input id="aud-name" type="text" required placeholder="실명을 입력하세요"
+                          class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+                      </div>
+                      <button type="submit" class="w-full py-3.5 rounded-xl brand-accent text-sm font-bold">
+                        ${isPostMode ? '사후 의견 제출 시작하기' : '사전 입장 선택 시작하기'}
+                      </button>
+                    </form>
+                  </div>
+                  ${navActionsHtml}
+                </div>
+              </main>
+            </div>
+
+            ${renderGlobalFooter()}
           </div>
-          ${state.showSubmittedModal ? renderSubmittedModal(state.submittedRoomId || room.id) : ''}
+          ${state.showSubmittedModal ? renderSubmittedModal() : ''}
         `;
       }
 
@@ -1939,83 +2235,97 @@
       const draftReason = state.audiencePostDraft.reason;
 
       return `
-        <div class="min-h-screen flex flex-col bg-[#F6F4F1] w-full overflow-x-hidden">
-          <header class="brand-dark px-4 sm:px-5 py-4 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2.5 min-w-0">
-              ${renderBrandLogoButton('handleTopLogoClick()', '내 토론 방 목록')}
-              <div class="min-w-0">
-                <div class="text-xs text-neutral-400 truncate">청중 참여 중 · ${escapeHtml(state.audienceStudent.studentId)} ${escapeHtml(state.audienceStudent.studentName)}</div>
-                <div class="text-sm font-bold text-white truncate">“${escapeHtml(motionText)}”</div>
-              </div>
-            </div>
-            <button type="button" onclick="audienceLogout()" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs text-neutral-200 whitespace-nowrap shrink-0">
-              다른 학번 입력
-            </button>
-          </header>
-
-          <main class="max-w-xl w-full mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-5 flex-1">
-            ${navActionsHtml}
-
-            <div class="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-2xl border border-[#E7E1DA]">
-              <button type="button" onclick="setAudienceTab('pre')"
-                class="py-2.5 rounded-xl text-xs font-bold ${state.audienceTab === 'pre' ? 'brand-accent' : 'text-neutral-700'}">
-                1. 토론 전 입장 선택
-              </button>
-              <button type="button" onclick="setAudienceTab('post')"
-                class="py-2.5 rounded-xl text-xs font-bold ${state.audienceTab === 'post' ? 'brand-accent' : 'text-neutral-700'}">
-                2. 토론 후 의견 및 이유
-              </button>
-            </div>
-
-            ${state.audienceTab === 'pre' ? `
-              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-4">
-                <h2 class="text-base font-bold text-neutral-900">토론 시작 전, 현재 내 입장은?</h2>
-                <p class="text-xs text-neutral-500">${escapeHtml(labels.pro)} 또는 ${escapeHtml(labels.con)} 중 한 곳을 선택해 주세요.</p>
-                <div class="grid grid-cols-2 gap-3">
-                  <button type="button" onclick="submitPreVote('${room.id}', 'pro')"
-                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${existingPre === 'pro' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-emerald-400'}">
-                    ${escapeHtml(labels.pro)}
-                  </button>
-                  <button type="button" onclick="submitPreVote('${room.id}', 'con')"
-                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${existingPre === 'con' ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-amber-400'}">
-                    ${escapeHtml(labels.con)}
-                  </button>
+        <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1] w-full overflow-x-hidden">
+          <div>
+            <header class="brand-dark px-4 sm:px-5 py-4 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                ${renderBrandLogoButton('handleTopLogoClick()', '내 토론 방 목록')}
+                <div class="min-w-0">
+                  <div class="text-xs text-neutral-400 truncate">
+                    ${isPostMode ? '사후 의견 제출 중' : '사전 입장 선택 중'} · ${escapeHtml(state.audienceStudent.studentId)} ${escapeHtml(state.audienceStudent.studentName)}
+                  </div>
+                  <div class="text-sm font-bold text-white truncate">“${escapeHtml(motionText)}”</div>
                 </div>
               </div>
-            ` : `
-              <form onsubmit="submitPostVote(event, '${room.id}')" class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h2 class="text-base font-bold text-neutral-900">토론 종료 후, 어느 쪽으로 기울었나요?</h2>
-                  ${existingPost ? `<span class="px-2.5 py-0.5 rounded-full brand-soft text-[11px] font-bold">기제출 · 수정 가능</span>` : ''}
-                </div>
-                <p class="text-xs text-neutral-500">최종 입장을 먼저 선택한 뒤 아래에 이유를 적어 제출해 주세요.</p>
-                <div class="grid grid-cols-2 gap-3">
-                  <button type="button" onclick="selectPostChoice('pro')"
-                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${selectedPostChoice === 'pro' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-emerald-400'}">
-                    ${escapeHtml(labels.pro)}
-                  </button>
-                  <button type="button" onclick="selectPostChoice('con')"
-                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${selectedPostChoice === 'con' ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-amber-400'}">
-                    ${escapeHtml(labels.con)}
-                  </button>
-                </div>
+              <button type="button" onclick="audienceLogout()" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs text-neutral-200 whitespace-nowrap shrink-0">
+                다른 학번 입력
+              </button>
+            </header>
 
-                <div>
-                  <label class="block text-xs font-semibold text-neutral-600 mb-1.5">그렇게 판단한 이유</label>
-                  <textarea id="post-reason" rows="4" required
-                    oninput="state.audiencePostDraft.reason = this.value"
-                    placeholder="가장 설득력 있었던 근거나 반박 포인트를 적어 주세요."
-                    class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm">${escapeHtml(draftReason)}</textarea>
-                </div>
+            <main class="max-w-xl w-full mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-5">
+              ${navActionsHtml}
 
-                <button type="submit" class="w-full py-3.5 rounded-xl brand-accent text-sm font-bold">
-                  ${existingPost ? '수정된 의견 다시 제출하기' : '의견 제출하기'}
-                </button>
-              </form>
-            `}
-          </main>
+              ${!isPostMode ? `
+                <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-4">
+                  <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-base font-bold text-neutral-900">토론 시작 전, 현재 내 입장은?</h2>
+                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[11px] font-bold">사전 투표 전용</span>
+                  </div>
+
+                  ${room.preLocked ? `
+                    <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 leading-relaxed">
+                      <strong>사전 투표가 마감되었습니다.</strong> 이미 토론이 시작되었거나 진행자가 사전 투표를 종료하여 더 이상 사전 입장을 등록하거나 변경할 수 없습니다.
+                      ${existingPre ? `<div class="mt-2 font-bold">내 사전 기록: ${existingPre === 'pro' ? escapeHtml(labels.pro) : escapeHtml(labels.con)}</div>` : ''}
+                    </div>
+                  ` : `
+                    <p class="text-xs text-neutral-500">${escapeHtml(labels.pro)} 또는 ${escapeHtml(labels.con)} 중 한 곳을 선택해 주세요. 토론이 시작되면 사전 투표는 자동 마감됩니다.</p>
+                    <div class="grid grid-cols-2 gap-3">
+                      <button type="button" onclick="submitPreVote('${room.id}', 'pro')"
+                        class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${existingPre === 'pro' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-emerald-400'}">
+                        ${escapeHtml(labels.pro)}
+                      </button>
+                      <button type="button" onclick="submitPreVote('${room.id}', 'con')"
+                        class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${existingPre === 'con' ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-amber-400'}">
+                        ${escapeHtml(labels.con)}
+                      </button>
+                    </div>
+                    ${existingPre ? `
+                      <div class="p-3 rounded-2xl bg-emerald-50 text-emerald-900 text-xs font-semibold text-center">
+                        ✓ 사전 입장이 기록되었습니다. 토론이 끝난 뒤 안내되는 사후 QR코드로 최종 의견을 제출해 주세요.
+                      </div>
+                    ` : ''}
+                  `}
+                </div>
+              ` : `
+                <form onsubmit="submitPostVote(event, '${room.id}')" class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-base font-bold text-neutral-900">토론 종료 후, 어느 쪽으로 기울었나요?</h2>
+                    ${existingPost ? `<span class="px-2.5 py-0.5 rounded-full brand-soft text-[11px] font-bold">기제출 · 수정 가능</span>` : ''}
+                  </div>
+                  <div class="text-xs text-neutral-500 flex items-center justify-between bg-[#FAF8F6] px-3.5 py-2 rounded-xl border border-[#ECE6DF]">
+                    <span>내 사전 입장 기록</span>
+                    <strong class="text-neutral-800">${existingPre === 'pro' ? escapeHtml(labels.pro) : existingPre === 'con' ? escapeHtml(labels.con) : '사전 미참여'}</strong>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <button type="button" onclick="selectPostChoice('pro')"
+                      class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${selectedPostChoice === 'pro' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-emerald-400'}">
+                      ${escapeHtml(labels.pro)}
+                    </button>
+                    <button type="button" onclick="selectPostChoice('con')"
+                      class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${selectedPostChoice === 'con' ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-amber-400'}">
+                      ${escapeHtml(labels.con)}
+                    </button>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-semibold text-neutral-600 mb-1.5">그렇게 판단한 이유</label>
+                    <textarea id="post-reason" rows="4" required
+                      oninput="state.audiencePostDraft.reason = this.value"
+                      placeholder="가장 설득력 있었던 근거나 반박 포인트를 적어 주세요."
+                      class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm">${escapeHtml(draftReason)}</textarea>
+                  </div>
+
+                  <button type="submit" class="w-full py-3.5 rounded-xl brand-accent text-sm font-bold">
+                    ${existingPost ? '수정된 의견 다시 제출하기' : '의견 제출하기'}
+                  </button>
+                </form>
+              `}
+            </main>
+          </div>
+
+          ${renderGlobalFooter()}
         </div>
-        ${state.showSubmittedModal ? renderSubmittedModal(state.submittedRoomId || room.id) : ''}
+        ${state.showSubmittedModal ? renderSubmittedModal() : ''}
       `;
     }
 
@@ -2271,10 +2581,134 @@
       showToast('토론 방 목록을 동기화했습니다.');
     };
 
+    window.setDashboardSort = function(sortBy) {
+      if (state.dashboardSortBy === sortBy) {
+        state.dashboardSortOrder = state.dashboardSortOrder === 'asc' ? 'desc' : 'asc';
+      } else {
+        state.dashboardSortBy = sortBy;
+        state.dashboardSortOrder = sortBy === 'date' ? 'desc' : 'asc';
+      }
+      render();
+    };
+
+    window.selectFolder = function(folderId) {
+      state.selectedFolderId = folderId;
+      state.renamingFolderId = null;
+      render();
+    };
+
+    window.toggleNewFolderInput = function() {
+      state.showNewFolderInput = !state.showNewFolderInput;
+      state.newFolderName = '';
+      render();
+    };
+
+    window.handleCreateFolder = function(e) {
+      e.preventDefault();
+      const user = getCurrentUser();
+      const name = (state.newFolderName || '').trim();
+      if (!user || !name) return;
+      const folders = getUserFolders(user.id);
+      const newFolder = { id: 'fld-' + Date.now().toString(36), name };
+      folders.push(newFolder);
+      saveUserFolders(user.id, folders);
+      state.newFolderName = '';
+      state.showNewFolderInput = false;
+      state.selectedFolderId = newFolder.id;
+      showToast(`'${name}' 폴더가 생성되었습니다.`);
+    };
+
+    window.startRenameFolder = function(folderId, currentName) {
+      state.renamingFolderId = folderId;
+      state.renameFolderDraft = currentName;
+      render();
+    };
+
+    window.cancelRenameFolder = function() {
+      state.renamingFolderId = null;
+      state.renameFolderDraft = '';
+      render();
+    };
+
+    window.handleRenameFolder = function(e, folderId) {
+      e.preventDefault();
+      const user = getCurrentUser();
+      const nextName = (state.renameFolderDraft || '').trim();
+      if (!user || !nextName) return;
+      const folders = getUserFolders(user.id).map(f => f.id === folderId ? { ...f, name: nextName } : f);
+      saveUserFolders(user.id, folders);
+      state.renamingFolderId = null;
+      showToast('폴더 이름이 변경되었습니다.');
+    };
+
+    window.deleteFolder = function(folderId) {
+      const user = getCurrentUser();
+      if (!user) return;
+      const folders = getUserFolders(user.id).filter(f => f.id !== folderId);
+      saveUserFolders(user.id, folders);
+      const rooms = getRooms().map(r => r.folderId === folderId ? { ...r, folderId: '' } : r);
+      saveJSON(STORAGE_KEYS.ROOMS, rooms);
+      state.selectedFolderId = 'all';
+      showToast('폴더가 삭제되었습니다. 내부 방은 미분류로 이동되었습니다.');
+    };
+
+    window.openRoomActionModal = function(roomId, type) {
+      state.roomActionModal = { roomId, type };
+      render();
+    };
+
+    window.closeRoomActionModal = function() {
+      state.roomActionModal = null;
+      render();
+    };
+
+    window.executeRoomFolderAction = function(roomId, targetFolderId, type) {
+      const user = getCurrentUser();
+      if (!user) return;
+      if (type === 'move') {
+        updateRoom(roomId, { folderId: targetFolderId });
+        state.roomActionModal = null;
+        showToast('토론 방 위치가 이동되었습니다.');
+      } else if (type === 'copy') {
+        const rooms = getRooms();
+        const origin = rooms.find(r => r.id === roomId);
+        if (origin) {
+          const nowIso = new Date().toISOString();
+          const cloned = normalizeRoomObj({
+            ...JSON.parse(JSON.stringify(origin)),
+            id: 'room-' + Date.now().toString(36),
+            title: `${origin.title} (사본)`,
+            ownerId: user.id,
+            coAdmins: [],
+            preVotes: {},
+            postVotes: {},
+            currentStageIdx: 0,
+            remainingSec: origin.stages?.[0]?.durationSec || 120,
+            isRunning: false,
+            elapsedTotalSec: 0,
+            preLocked: false,
+            debateEnded: false,
+            folderId: targetFolderId,
+            createdAt: nowIso,
+            updatedAt: nowIso
+          });
+          rooms.unshift(cloned);
+          saveJSON(STORAGE_KEYS.ROOMS, rooms);
+          syncRoomToSheet(cloned);
+        }
+        state.roomActionModal = null;
+        showToast('토론 방이 복제되었습니다.');
+      }
+    };
+
     window.createNewRoom = function() {
       const user = getCurrentUser();
       if (!user) return;
       const rooms = getRooms();
+      const nowIso = new Date().toISOString();
+      const targetFolder = (state.selectedFolderId !== 'all' && state.selectedFolderId !== 'unassigned')
+        ? state.selectedFolderId
+        : '';
       const newRoom = normalizeRoomObj({
         id: 'room-' + Date.now().toString(36),
         title: `새 토론 방 (${rooms.length + 1})`,
@@ -2295,8 +2729,11 @@
         preVotes: {},
         postVotes: {},
         qrVisible: true,
+        preLocked: false,
         debateEnded: false,
-        updatedAt: new Date().toISOString()
+        folderId: targetFolder,
+        createdAt: nowIso,
+        updatedAt: nowIso
       });
       rooms.unshift(newRoom);
       saveJSON(STORAGE_KEYS.ROOMS, rooms);
@@ -2321,6 +2758,7 @@
     window.openRoom = function(roomId) {
       state.selectedRoomId = roomId;
       state.activeRoomTab = 'timer';
+      state.activeQrTab = 'pre';
       state.view = 'room';
       render();
       syncRoomVotesFromSheet(roomId, true);
@@ -2344,6 +2782,19 @@
       }
     };
 
+    window.setActiveQrTab = function(qrTab) {
+      state.activeQrTab = qrTab === 'post' ? 'post' : 'pre';
+      render();
+    };
+
+    window.togglePreLock = function(roomId) {
+      const room = getRooms().find(r => r.id === roomId);
+      const nextLocked = !room?.preLocked;
+      updateRoom(roomId, { preLocked: nextLocked });
+      showToast(nextLocked ? '사전 투표가 마감되었습니다.' : '사전 투표가 다시 열렸습니다.');
+      render();
+    };
+
     window.startDebateFromSettings = function(roomId) {
       updateRoom(roomId, r => ({
         ...r,
@@ -2353,6 +2804,7 @@
         debateEnded: false
       }));
       state.activeRoomTab = 'timer';
+      state.activeQrTab = 'pre';
       showToast('토론 진행 준비가 완료되었습니다.');
       render();
     };
@@ -2363,15 +2815,16 @@
       render();
     };
 
-    window.copyAudienceLink = function(roomId) {
-      const url = getAudienceUrl(roomId);
+    window.copyAudienceLink = function(roomId, stageType = 'pre') {
+      const url = getAudienceUrl(roomId, stageType);
       navigator.clipboard?.writeText(url).catch(() => {});
-      showToast('청중 참여 링크가 복사되었습니다.');
+      showToast(stageType === 'post' ? '사후 의견 전용 링크가 복사되었습니다.' : '사전 입장 전용 링크가 복사되었습니다.');
     };
 
-    window.openAudiencePreview = function(roomId) {
+    window.openAudiencePreview = function(roomId, stageType = 'pre') {
       const room = getRooms().find(r => r.id === roomId);
       state.audienceRoomId = roomId;
+      state.audienceStageParam = stageType === 'post' ? 'post' : 'pre';
       state.audienceRoomMeta = room || state.audienceRoomMeta;
       state.view = 'audience';
       render();
@@ -2409,7 +2862,14 @@
     };
 
     window.toggleTimer = function(roomId) {
-      updateRoom(roomId, r => ({ ...r, isRunning: !r.isRunning }));
+      updateRoom(roomId, r => {
+        const nextRunning = !r.isRunning;
+        return {
+          ...r,
+          isRunning: nextRunning,
+          preLocked: nextRunning ? true : r.preLocked
+        };
+      });
       render();
     };
 
@@ -2453,7 +2913,8 @@
     };
 
     window.finishDebateNow = function(roomId) {
-      updateRoom(roomId, { isRunning: false, remainingSec: 0, debateEnded: true });
+      updateRoom(roomId, { isRunning: false, remainingSec: 0, debateEnded: true, preLocked: true });
+      state.activeQrTab = 'post';
       state.showDebateEndModal = true;
       render();
     };
@@ -2624,18 +3085,6 @@
       render();
     };
 
-    window.setAudienceTab = function(tab) {
-      state.audienceTab = tab;
-      if (tab === 'post' && state.audienceStudent) {
-        const room = getAudienceRoomObj(state.audienceRoomId);
-        const prevPost = room?.postVotes?.[state.audienceStudent.studentId];
-        if (prevPost && !state.audiencePostDraft.choice) {
-          state.audiencePostDraft = { choice: prevPost.choice, reason: prevPost.reason || '' };
-        }
-      }
-      render();
-    };
-
     window.selectPostChoice = function(choice) {
       state.audiencePostDraft.choice = choice;
       render();
@@ -2644,6 +3093,10 @@
     window.submitPreVote = function(roomId, choice) {
       if (!state.audienceStudent) return;
       const room = getAudienceRoomObj(roomId);
+      if (room?.preLocked) {
+        showToast('사전 투표가 마감되어 변경할 수 없습니다.');
+        return;
+      }
       const labels = getSideLabels(room);
       const { studentId, studentName } = state.audienceStudent;
       const voteEntry = { studentId, studentName, choice, updatedAt: new Date().toISOString() };
@@ -2746,7 +3199,7 @@
         voteRows.push([
           pv.studentId,
           pv.studentName,
-          preC === 'pro' ? labels.pro : preC === 'con' ? labels.con : '',
+          preC === 'pro' ? labels.pro : preC === 'con' ? labels.con : '사전 미참여',
           pv.choice === 'pro' ? labels.pro : labels.con,
           pv.reason || '',
           getSubmissionStatusText(pv)
@@ -2784,13 +3237,14 @@
         if (state.activeRoomTab === 'timer') {
           const qrEl = document.getElementById('audience-qr-box');
           if (qrEl) {
-            renderCleanQrCode(qrEl, getAudienceUrl(state.selectedRoomId), 184);
+            const qrStage = state.activeQrTab === 'post' ? 'post' : 'pre';
+            renderCleanQrCode(qrEl, getAudienceUrl(state.selectedRoomId, qrStage), 184);
           }
         }
         if (state.showDebateEndModal) {
           const endQrEl = document.getElementById('end-modal-qr-box');
           if (endQrEl) {
-            renderCleanQrCode(endQrEl, getAudienceUrl(state.selectedRoomId), 200);
+            renderCleanQrCode(endQrEl, getAudienceUrl(state.selectedRoomId, 'post'), 200);
           }
         }
       }
