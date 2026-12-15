@@ -12,18 +12,26 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    /* Tailwind CDN 미로딩 대비 기본 레이아웃 폴백 */
     *, *::before, *::after { box-sizing: border-box; }
-    body {
+    html, body {
       margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
       font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: #F6F4F1;
       color: #1A1918;
       line-height: 1.5;
     }
+    #app {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+    }
     .min-h-screen { min-height: 100vh; }
     .flex { display: flex; }
-    .flex-1 { flex: 1 1 0%; }
+    .flex-1 { flex: 1 1 0%; min-width: 0; }
     .flex-col { flex-direction: column; }
     .flex-wrap { flex-wrap: wrap; }
     .items-center { align-items: center; }
@@ -47,7 +55,7 @@
     .space-y-4 > * + * { margin-top: 1rem; }
     .space-y-5 > * + * { margin-top: 1.25rem; }
     .space-y-6 > * + * { margin-top: 1.5rem; }
-    .w-full { width: 100%; }
+    .w-full { width: 100%; max-width: 100%; }
     .max-w-md { max-width: 28rem; }
     .max-w-lg { max-width: 32rem; }
     .max-w-xl { max-width: 36rem; }
@@ -91,7 +99,7 @@
     .inset-0 { top: 0; right: 0; bottom: 0; left: 0; }
     .z-50 { z-index: 50; }
     .overflow-hidden { overflow: hidden; }
-    .overflow-x-auto { overflow-x: auto; }
+    .overflow-x-auto { overflow-x: auto; max-width: 100%; }
     .overflow-y-auto { overflow-y: auto; }
     .whitespace-nowrap { white-space: nowrap; }
     .brand-dark { background-color: #141414; color: #FFFFFF; }
@@ -101,7 +109,7 @@
     .tabular-nums { font-variant-numeric: tabular-nums; }
     .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
     .custom-scroll::-webkit-scrollbar-thumb { background: #D6CFC7; border-radius: 9999px; }
-    button, input, textarea, select { font-family: inherit; }
+    button, input, textarea, select { font-family: inherit; max-width: 100%; }
     button { cursor: pointer; }
   </style>
 </head>
@@ -113,6 +121,8 @@
   </div>
 
   <script>
+    const SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbzt37nblAhYz97oRTXcqR0dFmVLfA6hVB1TllH2VkNiZE02jIOASVJ4HXyX1eLmwKlcJQ/exec';
+
     window.addEventListener('error', function(event) {
       const appEl = document.getElementById('app');
       if (appEl && (!appEl.innerHTML.trim() || appEl.innerHTML.includes('화면을 불러오는 중입니다'))) {
@@ -127,9 +137,9 @@
     });
 
     const STORAGE_KEYS = {
-      USERS: 'debate_platform_users_v3',
-      SESSION: 'debate_platform_session_v3',
-      ROOMS: 'debate_platform_rooms_v3'
+      USERS: 'debate_platform_users_v4',
+      SESSION: 'debate_platform_session_v4',
+      ROOMS: 'debate_platform_rooms_v4'
     };
 
     const SAMPLE_SCHOOLS = [
@@ -252,25 +262,27 @@
       } catch {}
     }
 
+    const DEFAULT_USERS = [
+      {
+        id: 'teacher01',
+        password: 'cw0710',
+        name: '박영롱',
+        school: '칠원고등학교 (경상남도 함안군 칠원읍 칠원로 120)',
+        role: 'teacher'
+      },
+      {
+        id: 'student_lead',
+        password: 'cw0710',
+        name: '김민준',
+        school: '칠원고등학교 (경상남도 함안군 칠원읍 칠원로 120)',
+        role: 'student'
+      }
+    ];
+
     function seedInitialData() {
       const users = loadJSON(STORAGE_KEYS.USERS, null);
       if (!users) {
-        saveJSON(STORAGE_KEYS.USERS, [
-          {
-            id: 'teacher01',
-            password: 'cw0710',
-            name: '박영롱',
-            school: '칠원고등학교 (경상남도 함안군 칠원읍 칠원로 120)',
-            role: 'teacher'
-          },
-          {
-            id: 'student_lead',
-            password: 'cw0710',
-            name: '김민준',
-            school: '칠원고등학교 (경상남도 함안군 칠원읍 칠원로 120)',
-            role: 'student'
-          }
-        ]);
+        saveJSON(STORAGE_KEYS.USERS, DEFAULT_USERS);
       }
 
       const rooms = loadJSON(STORAGE_KEYS.ROOMS, null);
@@ -322,6 +334,7 @@
       schoolSearching: false,
       selectedRoomId: null,
       audienceRoomId: null,
+      audienceRoomMeta: null,
       audienceStudent: null,
       audienceTab: 'pre',
       audiencePostDraft: { choice: '', reason: '' },
@@ -331,6 +344,7 @@
       coAdminFeedback: '',
       activeRoomTab: 'timer',
       showDebateEndModal: false,
+      syncingReport: false,
       toast: ''
     };
 
@@ -363,6 +377,61 @@
       rooms[idx] = updated;
       saveJSON(STORAGE_KEYS.ROOMS, rooms);
       return updated;
+    }
+
+    async function fetchSheetUsers() {
+      const localUsers = loadJSON(STORAGE_KEYS.USERS, DEFAULT_USERS);
+      if (!SHEET_API_URL) return localUsers;
+      try {
+        const res = await fetch(`${SHEET_API_URL}?mode=users`);
+        if (!res.ok) return localUsers;
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.users)) {
+          const mergedMap = new Map();
+          [...DEFAULT_USERS, ...localUsers, ...data.users].forEach(u => {
+            if (u && u.id) mergedMap.set(String(u.id).trim().toLowerCase(), u);
+          });
+          const merged = Array.from(mergedMap.values());
+          saveJSON(STORAGE_KEYS.USERS, merged);
+          return merged;
+        }
+      } catch {}
+      return localUsers;
+    }
+
+    async function postVoteToSheet(payload) {
+      if (!SHEET_API_URL) return;
+      try {
+        await fetch(SHEET_API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+      } catch {}
+    }
+
+    async function syncRoomVotesFromSheet(roomId, silent = false) {
+      if (!SHEET_API_URL || !roomId) return;
+      if (!silent) {
+        state.syncingReport = true;
+        render();
+      }
+      try {
+        const res = await fetch(`${SHEET_API_URL}?roomId=${encodeURIComponent(roomId)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok) {
+            updateRoom(roomId, r => ({
+              ...r,
+              preVotes: { ...(r.preVotes || {}), ...(data.preVotes || {}) },
+              postVotes: { ...(r.postVotes || {}), ...(data.postVotes || {}) }
+            }));
+          }
+        }
+      } catch {}
+      state.syncingReport = false;
+      render();
     }
 
     function formatTime(sec) {
@@ -406,8 +475,18 @@
     }
 
     function getAudienceUrl(roomId) {
+      const room = getRooms().find(r => r.id === roomId);
+      const labels = getSideLabels(room);
       const base = window.location.href.split('#')[0].split('?')[0];
-      return `${base}?room=${encodeURIComponent(roomId)}&view=audience#room=${encodeURIComponent(roomId)}&view=audience`;
+      const qs = new URLSearchParams({
+        room: roomId,
+        view: 'audience',
+        title: room?.title || '',
+        motion: room?.motion || '',
+        pro: labels.pro,
+        con: labels.con
+      });
+      return `${base}?${qs.toString()}#${qs.toString()}`;
     }
 
     function deduplicateSchoolsKeepFullAddress(items) {
@@ -451,9 +530,7 @@
             }
           });
         }
-      } catch {
-        // 오프라인/샌드박스 환경 시 내장 학교 DB 사용
-      }
+      } catch {}
 
       const uniqueResults = deduplicateSchoolsKeepFullAddress(candidates);
       uniqueResults.sort((a, b) => {
@@ -519,18 +596,36 @@
       const params = new URLSearchParams(window.location.search);
       let roomId = params.get('room');
       let view = params.get('view');
+      let title = params.get('title') || '';
+      let motion = params.get('motion') || '';
+      let proLabel = params.get('pro') || '찬성';
+      let conLabel = params.get('con') || '반대';
+
       if (!roomId && window.location.hash) {
         const hashStr = window.location.hash.replace(/^#/, '');
         const hp = new URLSearchParams(hashStr);
         roomId = hp.get('room');
         view = hp.get('view');
+        title = hp.get('title') || title;
+        motion = hp.get('motion') || motion;
+        proLabel = hp.get('pro') || proLabel;
+        conLabel = hp.get('con') || conLabel;
       }
+
       if (roomId && view === 'audience') {
-        const exists = getRooms().some(r => r.id === roomId);
-        if (exists) {
-          state.audienceRoomId = roomId;
-          state.view = 'audience';
-        }
+        const existing = getRooms().find(r => r.id === roomId);
+        state.audienceRoomId = roomId;
+        state.audienceRoomMeta = existing || {
+          id: roomId,
+          title: title || '학술 토론 청중 참여',
+          motion: motion || '진행 중인 토론 논제에 대한 의견을 제출해 주세요.',
+          proLabel,
+          conLabel,
+          preVotes: {},
+          postVotes: {}
+        };
+        state.view = 'audience';
+        syncRoomVotesFromSheet(roomId, true);
       }
     }
 
@@ -631,28 +726,28 @@
     function renderAuth() {
       const isLogin = state.authTab === 'login';
       return `
-        <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1]">
-          <header class="brand-dark px-6 py-4 flex items-center justify-between border-b border-neutral-800">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl brand-accent flex items-center justify-center font-bold text-sm">D</div>
-              <div>
-                <div class="text-xs uppercase tracking-widest text-neutral-400">Debate &amp; Audience Platform</div>
-                <div class="text-base font-bold tracking-tight text-white">학술 토론 진행 및 청중 평가 시스템</div>
+        <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1] w-full overflow-x-hidden">
+          <header class="brand-dark px-4 sm:px-6 py-4 flex items-center justify-between border-b border-neutral-800">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-xl brand-accent flex items-center justify-center font-bold text-sm shrink-0">D</div>
+              <div class="min-w-0">
+                <div class="text-xs uppercase tracking-widest text-neutral-400 truncate">Debate &amp; Audience Platform</div>
+                <div class="text-sm sm:text-base font-bold tracking-tight text-white truncate">학술 토론 진행 및 청중 평가 시스템</div>
               </div>
             </div>
             <div class="text-xs text-neutral-400 hidden sm:block">교사 · 학생 운영진 전용 계정 관리</div>
           </header>
 
-          <main class="flex-1 flex items-center justify-center p-4 sm:p-8">
+          <main class="flex-1 flex items-center justify-center p-3 sm:p-8 w-full">
             <div class="w-full max-w-lg bg-white rounded-3xl shadow-sm border border-[#E7E1DA] overflow-hidden">
-              <div class="brand-dark px-7 pt-7 pb-6">
+              <div class="brand-dark px-5 sm:px-7 pt-6 sm:pt-7 pb-6">
                 <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#E5A982] text-xs font-medium mb-3">
                   <span>${isLogin ? '계정 로그인' : '새 계정 등록'}</span>
                 </div>
-                <h1 class="text-2xl font-bold text-white leading-snug">
+                <h1 class="text-xl sm:text-2xl font-bold text-white leading-snug">
                   ${isLogin ? '토론 운영자 계정에 로그인하세요' : '토론 진행 계정을 생성하세요'}
                 </h1>
-                <p class="text-sm text-neutral-300 mt-1.5">
+                <p class="text-xs sm:text-sm text-neutral-300 mt-1.5">
                   ${isLogin
                     ? '교사 또는 학생 관리자로 로그인하여 나만의 토론 방을 개설하고 관리할 수 있습니다.'
                     : '소속 학교를 검색해 선택하고, 교사 또는 학생 관리자 역할을 지정해 주세요.'}
@@ -670,7 +765,7 @@
                 </div>
               </div>
 
-              <div class="p-7">
+              <div class="p-5 sm:p-7">
                 ${isLogin ? `
                   <form onsubmit="handleLogin(event)" class="space-y-4">
                     <div>
@@ -687,7 +782,7 @@
                         placeholder="비밀번호를 입력하세요"
                         class="w-full px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm focus:outline-none focus:border-[#C67C4E]" />
                     </div>
-                    <div class="flex items-center justify-between text-xs pt-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
                       <span class="text-neutral-400">기본 예시 계정: teacher01 / cw0710</span>
                       <button type="button" onclick="openForgotModal()" class="font-semibold text-[#B16B40] hover:underline">
                         비밀번호 찾기
@@ -722,7 +817,7 @@
                           oninput="state.regForm.id = this.value; resetIdCheck();" placeholder="사용할 아이디 입력"
                           class="flex-1 px-4 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm focus:outline-none focus:border-[#C67C4E]" />
                         <button type="button" onclick="checkDuplicateId()"
-                          class="px-4 py-3 rounded-xl bg-[#141414] text-white text-xs font-semibold whitespace-nowrap hover:bg-neutral-800">
+                          class="px-3.5 py-3 rounded-xl bg-[#141414] text-white text-xs font-semibold whitespace-nowrap hover:bg-neutral-800 shrink-0">
                           중복 확인
                         </button>
                       </div>
@@ -744,7 +839,7 @@
                             oninput="state.regForm.pw = this.value" placeholder="4자 이상 입력"
                             class="w-full px-3.5 py-3 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm focus:outline-none focus:border-[#C67C4E]" />
                           <button type="button" onclick="toggleRegPassword()"
-                            class="px-3 py-2 rounded-xl border border-[#DDD5CC] bg-white hover:bg-[#FAF8F6] text-xs font-semibold text-neutral-700 whitespace-nowrap">
+                            class="px-3 py-2 rounded-xl border border-[#DDD5CC] bg-white hover:bg-[#FAF8F6] text-xs font-semibold text-neutral-700 whitespace-nowrap shrink-0">
                             ${state.showRegPassword ? '숨기기' : '보기'}
                           </button>
                         </div>
@@ -781,8 +876,8 @@
             </div>
           </main>
 
-          <footer class="px-6 py-4 text-center text-xs text-neutral-500 border-t border-[#E7E1DA] bg-white/70">
-            계정 및 토론 방 데이터는 브라우저 저장소에 자동 저장됩니다.
+          <footer class="px-4 sm:px-6 py-4 text-center text-xs text-neutral-500 border-t border-[#E7E1DA] bg-white/70">
+            계정 및 투표 데이터는 구글 시트 및 브라우저 저장소에 자동 동기화됩니다.
           </footer>
         </div>
         ${state.showForgotModal ? renderForgotModal() : ''}
@@ -855,32 +950,32 @@
       const myRooms = allRooms.filter(r => r.ownerId === user.id || (r.coAdmins || []).includes(user.id));
 
       return `
-        <div class="min-h-screen flex flex-col bg-[#F6F4F1]">
-          <header class="brand-dark px-6 py-4 flex flex-wrap items-center justify-between gap-4 border-b border-neutral-800">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl brand-accent flex items-center justify-center font-bold text-sm">D</div>
-              <div>
-                <div class="text-xs text-neutral-400">${escapeHtml(user.school)}</div>
-                <div class="text-base font-bold text-white">
+        <div class="min-h-screen flex flex-col bg-[#F6F4F1] w-full overflow-x-hidden">
+          <header class="brand-dark px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-xl brand-accent flex items-center justify-center font-bold text-sm shrink-0">D</div>
+              <div class="min-w-0">
+                <div class="text-xs text-neutral-400 truncate">${escapeHtml(user.school)}</div>
+                <div class="text-sm sm:text-base font-bold text-white truncate">
                   ${escapeHtml(user.name)} <span class="text-xs font-normal text-[#E5A982]">(${user.role === 'teacher' ? '교사' : '학생 관리자'} · ${escapeHtml(user.id)})</span>
                 </div>
               </div>
             </div>
-            <div class="flex items-center gap-2.5">
-              <button type="button" onclick="createNewRoom()" class="px-4 py-2 rounded-xl brand-accent text-xs sm:text-sm font-semibold shadow-sm">
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="createNewRoom()" class="px-3.5 py-2 rounded-xl brand-accent text-xs sm:text-sm font-semibold shadow-sm whitespace-nowrap">
                 + 새 토론 방 만들기
               </button>
-              <button type="button" onclick="logout()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-neutral-200">
+              <button type="button" onclick="logout()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-neutral-200 whitespace-nowrap">
                 로그아웃
               </button>
             </div>
           </header>
 
-          <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 flex-1">
+          <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex-1">
             <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
               <div>
-                <h1 class="text-2xl font-bold text-neutral-900">내 토론 방 목록</h1>
-                <p class="text-sm text-neutral-600 mt-1">
+                <h1 class="text-xl sm:text-2xl font-bold text-neutral-900">내 토론 방 목록</h1>
+                <p class="text-xs sm:text-sm text-neutral-600 mt-1">
                   내가 개설했거나 공동 관리자로 초대된 토론 방만 표시됩니다. 모든 수정 사항은 자동 저장됩니다.
                 </p>
               </div>
@@ -890,7 +985,7 @@
             </div>
 
             ${myRooms.length === 0 ? `
-              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-12 text-center">
+              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-10 text-center">
                 <p class="text-base font-semibold text-neutral-800">아직 참여 중인 토론 방이 없습니다.</p>
                 <p class="text-sm text-neutral-500 mt-1 mb-6">새 토론 방을 만들거나 동료 교사·학생 관리자에게 공동 관리자로 초대받아 보세요.</p>
                 <button type="button" onclick="createNewRoom()" class="px-5 py-3 rounded-xl brand-accent text-sm font-semibold">
@@ -903,7 +998,7 @@
                   const stats = computeStats(r);
                   const isOwner = r.ownerId === user.id;
                   return `
-                    <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 flex flex-col justify-between hover:border-[#C67C4E] transition shadow-xs">
+                    <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 flex flex-col justify-between hover:border-[#C67C4E] transition">
                       <div>
                         <div class="flex items-center justify-between gap-2 mb-3">
                           <span class="px-2.5 py-1 rounded-lg brand-soft text-[11px] font-bold">
@@ -913,12 +1008,12 @@
                             청중 ${stats.participantCount}명 · 투표 ${stats.opinionCount}명
                           </span>
                         </div>
-                        <h2 class="text-base font-bold text-neutral-900 mb-1.5">${escapeHtml(r.title)}</h2>
-                        <p class="text-sm text-neutral-600 line-clamp-2 leading-relaxed mb-4">“${escapeHtml(r.motion)}”</p>
+                        <h2 class="text-base font-bold text-neutral-900 mb-1.5 break-words">${escapeHtml(r.title)}</h2>
+                        <p class="text-sm text-neutral-600 leading-relaxed mb-4 break-words">“${escapeHtml(r.motion)}”</p>
                       </div>
 
                       <div class="pt-4 border-t border-[#F0EAE3] flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-1.5">
+                        <div class="flex items-center gap-1.5 flex-wrap">
                           <button type="button" onclick="openRoom('${r.id}')"
                             class="px-4 py-2 rounded-xl brand-accent text-xs font-semibold">
                             입장하기
@@ -966,47 +1061,47 @@
           : 'bg-neutral-200 text-neutral-800 border-neutral-300';
 
       return `
-        <div class="min-h-screen flex flex-col bg-[#F6F4F1]">
+        <div class="min-h-screen flex flex-col bg-[#F6F4F1] w-full overflow-x-hidden">
           <header class="brand-dark px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800">
-            <div class="flex items-center gap-3">
-              <button type="button" onclick="goDashboard()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <button type="button" onclick="goDashboard()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white shrink-0">
                 ← 목록
               </button>
-              <div>
-                <div class="text-xs text-neutral-400">${escapeHtml(user.name)} (${escapeHtml(user.id)}) · 자동 저장됨</div>
-                <div class="text-sm sm:text-base font-bold text-white">${escapeHtml(room.title)}</div>
+              <div class="min-w-0">
+                <div class="text-xs text-neutral-400 truncate">${escapeHtml(user.name)} (${escapeHtml(user.id)}) · 자동 저장됨</div>
+                <div class="text-sm sm:text-base font-bold text-white truncate">${escapeHtml(room.title)}</div>
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
               <button type="button" onclick="setRoomTab('timer')"
-                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition ${state.activeRoomTab === 'timer' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
+                class="flex-1 sm:flex-initial px-3 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap ${state.activeRoomTab === 'timer' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
                 토론 진행 타이머
               </button>
               <button type="button" onclick="setRoomTab('settings')"
-                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition ${state.activeRoomTab === 'settings' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
+                class="flex-1 sm:flex-initial px-3 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap ${state.activeRoomTab === 'settings' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
                 방 설정 · 공동관리자
               </button>
               <button type="button" onclick="setRoomTab('report')"
-                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition ${state.activeRoomTab === 'report' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
+                class="flex-1 sm:flex-initial px-3 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap ${state.activeRoomTab === 'report' ? 'brand-accent' : 'bg-white/10 text-neutral-200 hover:bg-white/15'}">
                 토론 결과 리포트
               </button>
               <button type="button" onclick="toggleQrVisibility('${room.id}')"
-                class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-[#E5A982]">
+                class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-[#E5A982] whitespace-nowrap">
                 ${room.qrVisible !== false ? '청중 QR 숨기기' : '청중 QR 보기'}
               </button>
             </div>
           </header>
 
-          <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
-            <section class="bg-white rounded-3xl border border-[#E7E1DA] px-6 py-7 mb-6 text-center shadow-xs">
-              <div class="inline-block px-3 py-1 rounded-full brand-soft text-xs font-bold mb-2.5">
+          <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 flex-1">
+            <section class="bg-white rounded-3xl border border-[#E7E1DA] px-4 sm:px-6 py-5 sm:py-7 mb-6 text-center">
+              <div class="inline-block px-3 py-1 rounded-full brand-soft text-xs font-bold mb-2">
                 토론 논제
               </div>
-              <h1 class="text-xl sm:text-3xl font-extrabold text-neutral-950 leading-snug max-w-4xl mx-auto">
+              <h1 class="text-lg sm:text-3xl font-extrabold text-neutral-950 leading-snug max-w-4xl mx-auto break-words">
                 “${escapeHtml(room.motion)}”
               </h1>
-              <div class="mt-3 flex flex-wrap items-center justify-center gap-4 text-xs text-neutral-500">
+              <div class="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-neutral-500">
                 <span>사회자: <strong class="text-neutral-800">${escapeHtml(room.moderator || '미지정')}</strong></span>
                 <span>${escapeHtml(labels.pro)}: <strong class="text-neutral-800">${escapeHtml((room.proSpeakers || []).join(', ') || '미지정')}</strong></span>
                 <span>${escapeHtml(labels.con)}: <strong class="text-neutral-800">${escapeHtml((room.conSpeakers || []).join(', ') || '미지정')}</strong></span>
@@ -1030,7 +1125,7 @@
               <span class="text-xs font-bold uppercase tracking-wider text-[#E5A982]">Debate Completed</span>
               <button type="button" onclick="closeDebateEndModal()" class="text-neutral-400 hover:text-white text-lg">✕</button>
             </div>
-            <div class="p-7 space-y-5">
+            <div class="p-6 sm:p-7 space-y-5">
               <div>
                 <h2 class="text-xl font-extrabold text-neutral-950 leading-snug">
                   토론이 끝났습니다.
@@ -1063,18 +1158,18 @@
       const isLastStage = room.currentStageIdx >= room.stages.length - 1;
       return `
         <div class="grid grid-cols-1 ${hasQr ? 'lg:grid-cols-12' : 'lg:grid-cols-1'} gap-6 items-start">
-          <div class="${hasQr ? 'lg:col-span-8' : 'max-w-4xl mx-auto w-full'} space-y-6">
-            <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 sm:p-8 text-center shadow-xs">
+          <div class="${hasQr ? 'lg:col-span-8' : 'max-w-4xl mx-auto w-full'} space-y-6 min-w-0">
+            <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-8 text-center">
               <div class="flex flex-wrap items-center justify-center gap-2 mb-3">
                 <span class="px-3.5 py-1.5 rounded-full text-xs font-bold border ${sideBadgeClass}">
                   ${escapeHtml(currentStage.name)}
                 </span>
-                <span class="px-4 py-1.5 rounded-full bg-[#141414] text-white text-sm font-bold">
+                <span class="px-4 py-1.5 rounded-full bg-[#141414] text-white text-xs sm:text-sm font-bold break-all">
                   현재 발언자: ${escapeHtml(speakerLabel)}
                 </span>
               </div>
 
-              <div class="text-6xl sm:text-8xl font-extrabold tracking-tight text-neutral-950 tabular-nums my-5">
+              <div class="text-5xl sm:text-8xl font-extrabold tracking-tight text-neutral-950 tabular-nums my-5">
                 ${formatTime(room.remainingSec)}
               </div>
 
@@ -1082,21 +1177,21 @@
                 누적 진행 시간: <strong>${formatTime(room.elapsedTotalSec)}</strong> · 단계 ${room.currentStageIdx + 1} / ${room.stages.length}
               </div>
 
-              <div class="flex flex-wrap items-center justify-center gap-2.5">
+              <div class="flex flex-wrap items-center justify-center gap-2">
                 <button type="button" onclick="toggleTimer('${room.id}')"
-                  class="px-6 py-3 rounded-2xl brand-accent text-sm font-bold shadow-sm">
+                  class="px-5 py-3 rounded-2xl brand-accent text-sm font-bold shadow-sm">
                   ${room.isRunning ? '일시정지' : '시작'}
                 </button>
                 <button type="button" onclick="resetCurrentStage('${room.id}')"
-                  class="px-4 py-3 rounded-2xl border border-[#DDD5CC] bg-[#FAF8F6] hover:bg-[#F0EAE3] text-xs font-semibold text-neutral-800">
+                  class="px-3.5 py-3 rounded-2xl border border-[#DDD5CC] bg-[#FAF8F6] hover:bg-[#F0EAE3] text-xs font-semibold text-neutral-800">
                   현재 단계 초기화
                 </button>
                 <button type="button" onclick="addSeconds('${room.id}', 30)"
-                  class="px-4 py-3 rounded-2xl border border-[#DDD5CC] bg-[#FAF8F6] hover:bg-[#F0EAE3] text-xs font-semibold text-neutral-800">
+                  class="px-3.5 py-3 rounded-2xl border border-[#DDD5CC] bg-[#FAF8F6] hover:bg-[#F0EAE3] text-xs font-semibold text-neutral-800">
                   +30초 연장
                 </button>
                 <button type="button" onclick="prevStage('${room.id}')"
-                  class="px-4 py-3 rounded-2xl border border-[#DDD5CC] bg-[#FAF8F6] hover:bg-[#F0EAE3] text-xs font-semibold text-neutral-800">
+                  class="px-3.5 py-3 rounded-2xl border border-[#DDD5CC] bg-[#FAF8F6] hover:bg-[#F0EAE3] text-xs font-semibold text-neutral-800">
                   이전 단계
                 </button>
                 ${!isLastStage ? `
@@ -1106,7 +1201,7 @@
                   </button>
                 ` : `
                   <button type="button" onclick="finishDebateNow('${room.id}')"
-                    class="px-5 py-3 rounded-2xl bg-[#141414] hover:bg-neutral-800 text-xs font-bold text-[#E5A982]">
+                    class="px-4 py-3 rounded-2xl bg-[#141414] hover:bg-neutral-800 text-xs font-bold text-[#E5A982]">
                     토론 종료 및 청중 의견 안내
                   </button>
                 `}
@@ -1120,14 +1215,14 @@
                   const active = idx === room.currentStageIdx;
                   return `
                     <button type="button" onclick="selectStage('${room.id}', ${idx})"
-                      class="text-left p-3.5 rounded-2xl border transition flex items-center justify-between ${active ? 'border-[#C67C4E] bg-[#F4ECE6]/60' : 'border-[#ECE6DF] bg-[#FAF8F6] hover:border-[#D6CFC7]'}">
-                      <div>
-                        <div class="text-xs font-bold ${active ? 'text-[#9C5A32]' : 'text-neutral-800'}">
+                      class="text-left p-3.5 rounded-2xl border transition flex items-center justify-between gap-2 ${active ? 'border-[#C67C4E] bg-[#F4ECE6]/60' : 'border-[#ECE6DF] bg-[#FAF8F6] hover:border-[#D6CFC7]'}">
+                      <div class="min-w-0">
+                        <div class="text-xs font-bold truncate ${active ? 'text-[#9C5A32]' : 'text-neutral-800'}">
                           ${idx + 1}. ${escapeHtml(st.name)}
                         </div>
-                        <div class="text-[11px] text-neutral-500 mt-0.5">${escapeHtml(resolveSpeakerName(room, st))}</div>
+                        <div class="text-[11px] text-neutral-500 mt-0.5 truncate">${escapeHtml(resolveSpeakerName(room, st))}</div>
                       </div>
-                      <span class="text-xs font-bold tabular-nums text-neutral-700">${formatTime(st.durationSec)}</span>
+                      <span class="text-xs font-bold tabular-nums text-neutral-700 shrink-0">${formatTime(st.durationSec)}</span>
                     </button>
                   `;
                 }).join('')}
@@ -1136,7 +1231,7 @@
           </div>
 
           ${hasQr ? `
-            <aside class="lg:col-span-4 bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-4">
+            <aside class="lg:col-span-4 bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-4 min-w-0">
               <div class="flex items-center justify-between">
                 <h2 class="text-sm font-bold text-neutral-900">청중 참여 QR코드</h2>
                 <button type="button" onclick="toggleQrVisibility('${room.id}')" class="text-xs font-semibold text-neutral-500 hover:text-neutral-900">
@@ -1144,7 +1239,7 @@
                 </button>
               </div>
               <p class="text-xs text-neutral-600 leading-relaxed">
-                청중 학생이 QR코드를 스캔하거나 링크로 접속해 <strong>학번과 실명</strong>을 입력하면 사전·사후 투표에 참여할 수 있습니다.
+                청중 학생이 QR코드를 스캔하거나 링크로 접속해 <strong>학번과 실명</strong>을 입력하면 로그인 없이 사전·사후 투표에 참여할 수 있습니다.
               </p>
 
               <div class="flex justify-center py-3 bg-[#FAF8F6] rounded-2xl border border-[#ECE6DF]">
@@ -1153,11 +1248,11 @@
 
               <div class="space-y-2">
                 <div class="text-[11px] font-semibold text-neutral-500">청중 접속 링크</div>
-                <div class="flex gap-2">
+                <div class="flex gap-2 min-w-0">
                   <input type="text" readonly value="${escapeHtml(getAudienceUrl(room.id))}"
-                    class="flex-1 px-3 py-2 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-xs text-neutral-700" />
+                    class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-xs text-neutral-700" />
                   <button type="button" onclick="copyAudienceLink('${room.id}')"
-                    class="px-3 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold whitespace-nowrap">
+                    class="px-3 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold whitespace-nowrap shrink-0">
                     복사
                   </button>
                 </div>
@@ -1183,7 +1278,7 @@
       return `
         <div class="space-y-6">
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-4">
+            <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-4 min-w-0">
               <h2 class="text-base font-bold text-neutral-900">1. 토론 방 기본 정보 및 진영 명칭</h2>
               <div>
                 <label class="block text-xs font-semibold text-neutral-600 mb-1">방 제목</label>
@@ -1197,7 +1292,7 @@
                   class="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm">${escapeHtml(room.motion)}</textarea>
               </div>
 
-              <div class="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-[#FAF8F6] border border-[#ECE6DF]">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-[#FAF8F6] border border-[#ECE6DF]">
                 <div>
                   <label class="block text-xs font-semibold text-emerald-800 mb-1">첫 번째 진영 이름 (기본: 찬성)</label>
                   <input type="text" value="${escapeHtml(labels.pro)}"
@@ -1236,8 +1331,8 @@
               </div>
             </div>
 
-            <div class="space-y-6">
-              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-3">
+            <div class="space-y-6 min-w-0">
+              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-3">
                 <h2 class="text-base font-bold text-neutral-900">2. 토론 형태 프리셋 및 자율 구성</h2>
                 <p class="text-xs text-neutral-500">
                   원하는 토론 형식을 선택한 뒤 아래 표에서 단계 이름과 시간, 순서를 자유롭게 수정할 수 있습니다.
@@ -1252,18 +1347,18 @@
                 </div>
               </div>
 
-              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-3">
+              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-3">
                 <h2 class="text-base font-bold text-neutral-900">3. 공동 관리자 초대</h2>
                 <p class="text-xs text-neutral-600">
-                  함께 진행할 동료 교사 또는 학생 운영진의 <strong>아이디</strong>를 입력해 초대하면, 상대 계정의 방 목록에도 이 토론 방이 자동으로 표시됩니다.
+                  함께 진행할 동료 교사 또는 학생 운영진의 <strong>아이디</strong>를 입력해 초대합니다. (구글 시트에 등록된 회원 아이디도 함께 조회됩니다.)
                 </p>
                 <div class="flex gap-2">
                   <input type="text" value="${escapeHtml(state.coAdminInput)}"
                     oninput="state.coAdminInput = this.value"
                     placeholder="초대할 회원 아이디 입력"
-                    class="flex-1 px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
+                    class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-sm" />
                   <button type="button" onclick="inviteCoAdmin('${room.id}')"
-                    class="px-4 py-2.5 rounded-xl bg-[#141414] text-white text-xs font-semibold">
+                    class="px-4 py-2.5 rounded-xl bg-[#141414] text-white text-xs font-semibold whitespace-nowrap shrink-0">
                     초대 추가
                   </button>
                 </div>
@@ -1283,7 +1378,7 @@
             </div>
           </div>
 
-          <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-4">
+          <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 class="text-base font-bold text-neutral-900">4. 세부 단계 이름 · 순서 · 발언 시간 편집</h2>
@@ -1354,13 +1449,13 @@
             </div>
           </div>
 
-          <div class="bg-[#141414] rounded-3xl p-6 sm:p-7 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md">
+          <div class="bg-[#141414] rounded-3xl p-5 sm:p-7 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div class="text-center sm:text-left">
               <div class="text-xs font-bold text-[#E5A982]">설정이 모두 자동 저장되었습니다</div>
               <div class="text-base sm:text-lg font-bold text-white mt-0.5">준비가 완료되었다면 바로 진행 타이머 화면으로 이동하세요.</div>
             </div>
             <button type="button" onclick="startDebateFromSettings('${room.id}')"
-              class="w-full sm:w-auto px-8 py-4 rounded-2xl brand-accent text-base font-extrabold shadow-lg transition transform hover:scale-[1.01]">
+              class="w-full sm:w-auto px-7 py-3.5 rounded-2xl brand-accent text-sm sm:text-base font-extrabold transition">
               설정 완료 및 토론 시작 →
             </button>
           </div>
@@ -1376,9 +1471,13 @@
           <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-3xl border border-[#E7E1DA] p-5">
             <div>
               <h2 class="text-lg font-bold text-neutral-900">토론 결과 리포트</h2>
-              <p class="text-xs text-neutral-500">논제, 역할별 명단, 소요 시간, 사전·사후 청중 투표 및 의견 전환율을 집계합니다.</p>
+              <p class="text-xs text-neutral-500">구글 시트와 동기화하여 청중 사전·사후 투표 및 의견 전환율을 집계합니다.</p>
             </div>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="syncRoomVotesFromSheet('${room.id}', false)"
+                class="px-3.5 py-2.5 rounded-xl border border-[#DDD5CC] bg-[#FAF8F6] text-xs font-semibold text-neutral-800">
+                ${state.syncingReport ? '동기화 중...' : '시트 결과 새로고침'}
+              </button>
               <button type="button" onclick="exportReportImage()"
                 class="px-4 py-2.5 rounded-xl bg-[#141414] text-white text-xs font-semibold">
                 이미지로 저장 (PNG)
@@ -1390,11 +1489,11 @@
             </div>
           </div>
 
-          <div id="report-capture-area" class="bg-white rounded-3xl border border-[#E7E1DA] p-6 sm:p-8 space-y-6">
+          <div id="report-capture-area" class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-8 space-y-6">
             <div class="border-b border-[#EFEAE4] pb-4">
               <div class="text-xs font-bold text-[#9C5A32]">토론 논제</div>
-              <h3 class="text-xl font-extrabold text-neutral-950 mt-1">“${escapeHtml(room.motion)}”</h3>
-              <div class="mt-2 flex flex-wrap gap-4 text-xs text-neutral-600">
+              <h3 class="text-lg sm:text-xl font-extrabold text-neutral-950 mt-1 break-words">“${escapeHtml(room.motion)}”</h3>
+              <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-600">
                 <span>사회자: <strong>${escapeHtml(room.moderator || '-')}</strong></span>
                 <span>${escapeHtml(labels.pro)} 측: <strong>${escapeHtml((room.proSpeakers || []).join(', ') || '-')}</strong></span>
                 <span>${escapeHtml(labels.con)} 측: <strong>${escapeHtml((room.conSpeakers || []).join(', ') || '-')}</strong></span>
@@ -1402,7 +1501,7 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div class="p-4 rounded-2xl bg-[#FAF8F6] border border-[#ECE6DF]">
                 <div class="text-xs text-neutral-500">참여 청중 수</div>
                 <div class="text-2xl font-extrabold text-neutral-900 mt-1 tabular-nums">${stats.participantCount}명</div>
@@ -1413,11 +1512,11 @@
               </div>
               <div class="p-4 rounded-2xl bg-[#FAF8F6] border border-[#ECE6DF]">
                 <div class="text-xs text-neutral-500">사전 ${escapeHtml(labels.pro)} / ${escapeHtml(labels.con)}</div>
-                <div class="text-lg font-extrabold text-neutral-900 mt-1 tabular-nums">${stats.preProPct}% (${stats.prePro}) / ${stats.preConPct}% (${stats.preCon})</div>
+                <div class="text-base sm:text-lg font-extrabold text-neutral-900 mt-1 tabular-nums">${stats.preProPct}% (${stats.prePro}) / ${stats.preConPct}% (${stats.preCon})</div>
               </div>
               <div class="p-4 rounded-2xl bg-[#FAF8F6] border border-[#ECE6DF]">
                 <div class="text-xs text-neutral-500">사후 ${escapeHtml(labels.pro)} / ${escapeHtml(labels.con)}</div>
-                <div class="text-lg font-extrabold text-[#9C5A32] mt-1 tabular-nums">${stats.postProPct}% (${stats.postPro}) / ${stats.postConPct}% (${stats.postCon})</div>
+                <div class="text-base sm:text-lg font-extrabold text-[#9C5A32] mt-1 tabular-nums">${stats.postProPct}% (${stats.postPro}) / ${stats.postConPct}% (${stats.postCon})</div>
               </div>
             </div>
 
@@ -1433,7 +1532,7 @@
             <div>
               <h4 class="text-sm font-bold text-neutral-900 mb-3">청중 의견 및 이유 목록</h4>
               <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-xs">
+                <table class="w-full text-left border-collapse text-xs min-w-[540px]">
                   <thead>
                     <tr class="border-b border-[#E7E1DA] text-neutral-500">
                       <th class="py-2.5 px-3">학번</th>
@@ -1493,7 +1592,7 @@
                   의견을 정상적으로 제출하였습니다. 감사합니다.
                 </h2>
                 <p class="text-xs text-neutral-500 mt-1.5">
-                  제출하신 의견과 이유는 토론 결과 리포트에 반영되었습니다.
+                  제출하신 의견과 이유는 구글 시트 및 토론 결과 리포트에 반영되었습니다.
                 </p>
               </div>
               <button type="button" onclick="closeSubmittedModal()"
@@ -1506,8 +1605,20 @@
       `;
     }
 
+    function getAudienceRoomObj(roomId) {
+      return getRooms().find(r => r.id === roomId) || state.audienceRoomMeta || {
+        id: roomId,
+        title: '학술 토론 청중 참여',
+        motion: '진행 중인 토론 논제에 대한 의견을 제출해 주세요.',
+        proLabel: '찬성',
+        conLabel: '반대',
+        preVotes: {},
+        postVotes: {}
+      };
+    }
+
     function renderAudience() {
-      const room = getRooms().find(r => r.id === state.audienceRoomId);
+      const room = getAudienceRoomObj(state.audienceRoomId);
       if (!room) {
         return `<div class="p-8 text-center text-sm text-neutral-600">유효하지 않은 토론 방입니다.</div>`;
       }
@@ -1532,21 +1643,21 @@
 
       if (!state.audienceStudent) {
         return `
-          <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1]">
-            <header class="brand-dark px-5 py-4 flex items-center justify-between">
-              <div class="text-sm font-bold text-white">청중 토론 참여 입장</div>
+          <div class="min-h-screen flex flex-col justify-between bg-[#F6F4F1] w-full overflow-x-hidden">
+            <header class="brand-dark px-4 sm:px-5 py-4 flex items-center justify-between gap-2">
+              <div class="text-sm font-bold text-white truncate">청중 토론 참여 입장</div>
               ${isAdminSession ? `
-                <button type="button" onclick="exitAudienceToRoom('${room.id}')" class="text-xs text-[#E5A982] font-semibold">
+                <button type="button" onclick="exitAudienceToRoom('${room.id}')" class="text-xs text-[#E5A982] font-semibold whitespace-nowrap">
                   관리자 화면으로 돌아가기
                 </button>
               ` : ''}
             </header>
 
-            <main class="flex-1 flex items-center justify-center p-4">
+            <main class="flex-1 flex items-center justify-center p-3 sm:p-4 w-full">
               <div class="w-full max-w-md space-y-4">
-                <div class="bg-white rounded-3xl border border-[#E7E1DA] p-7 shadow-xs">
+                <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-7">
                   <div class="text-xs font-bold text-[#9C5A32] mb-1">토론 논제</div>
-                  <h1 class="text-lg font-extrabold text-neutral-950 mb-4 leading-snug">“${escapeHtml(room.motion)}”</h1>
+                  <h1 class="text-base sm:text-lg font-extrabold text-neutral-950 mb-4 leading-snug break-words">“${escapeHtml(room.motion)}”</h1>
                   <div class="p-3.5 rounded-2xl bg-[#F4ECE6] text-xs text-neutral-800 leading-relaxed mb-5">
                     <strong>참여 안내:</strong> 청중 의견 집계와 결과 기록을 위해 반드시 <strong>학번(4자리 또는 5자리)</strong>과 <strong>실명</strong>을 정확히 입력해 주세요.
                   </div>
@@ -1582,18 +1693,18 @@
       const draftReason = state.audiencePostDraft.reason;
 
       return `
-        <div class="min-h-screen flex flex-col bg-[#F6F4F1]">
-          <header class="brand-dark px-5 py-4 flex items-center justify-between">
-            <div>
-              <div class="text-xs text-neutral-400">청중 참여 중 · ${escapeHtml(state.audienceStudent.studentId)} ${escapeHtml(state.audienceStudent.studentName)}</div>
-              <div class="text-sm font-bold text-white line-clamp-1">“${escapeHtml(room.motion)}”</div>
+        <div class="min-h-screen flex flex-col bg-[#F6F4F1] w-full overflow-x-hidden">
+          <header class="brand-dark px-4 sm:px-5 py-4 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs text-neutral-400 truncate">청중 참여 중 · ${escapeHtml(state.audienceStudent.studentId)} ${escapeHtml(state.audienceStudent.studentName)}</div>
+              <div class="text-sm font-bold text-white truncate">“${escapeHtml(room.motion)}”</div>
             </div>
-            <button type="button" onclick="audienceLogout()" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs text-neutral-200">
+            <button type="button" onclick="audienceLogout()" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs text-neutral-200 whitespace-nowrap shrink-0">
               다른 학번 입력
             </button>
           </header>
 
-          <main class="max-w-xl w-full mx-auto px-4 py-6 space-y-5 flex-1">
+          <main class="max-w-xl w-full mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-5 flex-1">
             ${navActionsHtml}
 
             <div class="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-2xl border border-[#E7E1DA]">
@@ -1608,34 +1719,34 @@
             </div>
 
             ${state.audienceTab === 'pre' ? `
-              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-4">
+              <div class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-4">
                 <h2 class="text-base font-bold text-neutral-900">토론 시작 전, 현재 내 입장은?</h2>
                 <p class="text-xs text-neutral-500">${escapeHtml(labels.pro)} 또는 ${escapeHtml(labels.con)} 중 한 곳을 선택해 주세요.</p>
                 <div class="grid grid-cols-2 gap-3">
                   <button type="button" onclick="submitPreVote('${room.id}', 'pro')"
-                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition ${existingPre === 'pro' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-emerald-400'}">
+                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${existingPre === 'pro' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-emerald-400'}">
                     ${escapeHtml(labels.pro)}
                   </button>
                   <button type="button" onclick="submitPreVote('${room.id}', 'con')"
-                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition ${existingPre === 'con' ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-amber-400'}">
+                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${existingPre === 'con' ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-amber-400'}">
                     ${escapeHtml(labels.con)}
                   </button>
                 </div>
               </div>
             ` : `
-              <form onsubmit="submitPostVote(event, '${room.id}')" class="bg-white rounded-3xl border border-[#E7E1DA] p-6 space-y-4">
-                <div class="flex items-center justify-between gap-2">
+              <form onsubmit="submitPostVote(event, '${room.id}')" class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                   <h2 class="text-base font-bold text-neutral-900">토론 종료 후, 어느 쪽으로 기울었나요?</h2>
                   ${existingPost ? `<span class="px-2.5 py-0.5 rounded-full brand-soft text-[11px] font-bold">기제출 · 수정 가능</span>` : ''}
                 </div>
                 <p class="text-xs text-neutral-500">최종 입장을 먼저 선택한 뒤 아래에 이유를 적어 제출해 주세요.</p>
                 <div class="grid grid-cols-2 gap-3">
                   <button type="button" onclick="selectPostChoice('pro')"
-                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition ${selectedPostChoice === 'pro' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-emerald-400'}">
+                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${selectedPostChoice === 'pro' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-emerald-400'}">
                     ${escapeHtml(labels.pro)}
                   </button>
                   <button type="button" onclick="selectPostChoice('con')"
-                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition ${selectedPostChoice === 'con' ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-amber-400'}">
+                    class="py-4 rounded-2xl border-2 text-sm font-extrabold transition break-words ${selectedPostChoice === 'con' ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-[#DDD5CC] bg-[#FAF8F6] text-neutral-800 hover:border-amber-400'}">
                     ${escapeHtml(labels.con)}
                   </button>
                 </div>
@@ -1675,6 +1786,11 @@
       state.idCheckMessage = '';
       state.schoolSuggestions = [];
       render();
+      if (tab === 'login' || tab === 'register') {
+        fetchSheetUsers().then(() => {
+          if (state.view === 'auth') render();
+        });
+      }
     };
 
     window.toggleRegPassword = function() {
@@ -1690,7 +1806,7 @@
       if (msgEl) msgEl.innerHTML = '';
     };
 
-    window.checkDuplicateId = function() {
+    window.checkDuplicateId = async function() {
       const idVal = (state.regForm.id || document.getElementById('reg-id')?.value || '').trim();
       const msgEl = document.getElementById('id-check-msg');
       if (!idVal) {
@@ -1698,7 +1814,7 @@
         state.idAvailable = false;
         state.idCheckMessage = '아이디를 먼저 입력해 주세요.';
       } else {
-        const users = loadJSON(STORAGE_KEYS.USERS, []);
+        const users = await fetchSheetUsers();
         const exists = users.some(u => u.id.toLowerCase() === idVal.toLowerCase());
         state.idChecked = true;
         if (exists) {
@@ -1768,7 +1884,7 @@
       }
     };
 
-    window.handleRegister = function(e) {
+    window.handleRegister = async function(e) {
       e.preventDefault();
       const idVal = (state.regForm.id || '').trim();
       const pwVal = state.regForm.pw || '';
@@ -1776,7 +1892,7 @@
       const schoolVal = (state.regForm.school || '').trim();
       const roleVal = state.regForm.role || 'teacher';
 
-      const users = loadJSON(STORAGE_KEYS.USERS, []);
+      const users = await fetchSheetUsers();
       if (users.some(u => u.id.toLowerCase() === idVal.toLowerCase())) {
         state.idChecked = true;
         state.idAvailable = false;
@@ -1789,17 +1905,18 @@
       users.push(newUser);
       saveJSON(STORAGE_KEYS.USERS, users);
       saveJSON(STORAGE_KEYS.SESSION, newUser);
+      await postVoteToSheet({ type: 'registerUser', ...newUser });
       state.regForm = { role: 'teacher', id: '', pw: '', name: '', school: '', schoolSelected: false };
       state.showRegPassword = false;
       state.view = 'dashboard';
       showToast(`${nameVal} 님, 회원가입이 완료되었습니다.`);
     };
 
-    window.handleLogin = function(e) {
+    window.handleLogin = async function(e) {
       e.preventDefault();
       const idVal = (state.loginForm.id || '').trim();
       const pwVal = state.loginForm.pw || '';
-      const users = loadJSON(STORAGE_KEYS.USERS, []);
+      const users = await fetchSheetUsers();
       const found = users.find(u => u.id === idVal && u.password === pwVal);
       if (!found) {
         showToast('아이디 또는 비밀번호가 일치하지 않습니다.');
@@ -1817,6 +1934,7 @@
       state.forgotForm = { id: '', name: '', school: '' };
       state.forgotSchoolSuggestions = [];
       render();
+      fetchSheetUsers();
     };
 
     window.closeForgotModal = function() {
@@ -1825,12 +1943,12 @@
       render();
     };
 
-    window.handleFindPassword = function(e) {
+    window.handleFindPassword = async function(e) {
       e.preventDefault();
       const idVal = (state.forgotForm.id || '').trim();
       const nameVal = (state.forgotForm.name || '').trim();
       const schoolVal = (state.forgotForm.school || '').trim().toLowerCase();
-      const users = loadJSON(STORAGE_KEYS.USERS, []);
+      const users = await fetchSheetUsers();
       const matched = users.find(
         u => u.id === idVal &&
              u.name === nameVal &&
@@ -1901,6 +2019,7 @@
       state.activeRoomTab = 'timer';
       state.view = 'room';
       render();
+      syncRoomVotesFromSheet(roomId, true);
     };
 
     window.goDashboard = function() {
@@ -1911,6 +2030,9 @@
     window.setRoomTab = function(tab) {
       state.activeRoomTab = tab;
       render();
+      if (tab === 'report' && state.selectedRoomId) {
+        syncRoomVotesFromSheet(state.selectedRoomId, false);
+      }
     };
 
     window.startDebateFromSettings = function(roomId) {
@@ -1939,9 +2061,12 @@
     };
 
     window.openAudiencePreview = function(roomId) {
+      const room = getRooms().find(r => r.id === roomId);
       state.audienceRoomId = roomId;
+      state.audienceRoomMeta = room || state.audienceRoomMeta;
       state.view = 'audience';
       render();
+      syncRoomVotesFromSheet(roomId, true);
     };
 
     window.exitAudienceToRoom = function(roomId) {
@@ -1964,6 +2089,7 @@
         state.activeRoomTab = targetTab === 'report' ? 'report' : 'timer';
         state.view = 'room';
         render();
+        if (targetTab === 'report') syncRoomVotesFromSheet(roomId, false);
       } else {
         state.selectedRoomId = roomId;
         state.activeRoomTab = targetTab === 'report' ? 'report' : 'timer';
@@ -2032,6 +2158,7 @@
       state.showDebateEndModal = false;
       state.activeRoomTab = 'report';
       render();
+      if (state.selectedRoomId) syncRoomVotesFromSheet(state.selectedRoomId, false);
     };
 
     window.autoSaveRoomField = function(roomId, field, value) {
@@ -2112,11 +2239,11 @@
       render();
     };
 
-    window.inviteCoAdmin = function(roomId) {
+    window.inviteCoAdmin = async function(roomId) {
       const targetId = (state.coAdminInput || '').trim();
       if (!targetId) return;
-      const users = loadJSON(STORAGE_KEYS.USERS, []);
-      const exists = users.some(u => u.id === targetId);
+      const users = await fetchSheetUsers();
+      const exists = users.some(u => u.id.toLowerCase() === targetId.toLowerCase());
       if (!exists) {
         state.coAdminFeedback = `'${targetId}' 계정을 찾을 수 없습니다. 먼저 회원가입한 아이디인지 확인해 주세요.`;
         render();
@@ -2145,13 +2272,14 @@
       const studentName = (document.getElementById('aud-name')?.value || '').trim();
       if (!studentId || !studentName) return;
       state.audienceStudent = { studentId, studentName };
-      const room = getRooms().find(r => r.id === roomId);
+      const room = getAudienceRoomObj(roomId);
       const prevPost = room?.postVotes?.[studentId];
       state.audiencePostDraft = {
         choice: prevPost?.choice || '',
         reason: prevPost?.reason || ''
       };
       render();
+      syncRoomVotesFromSheet(roomId, true);
     };
 
     window.audienceLogout = function() {
@@ -2163,7 +2291,7 @@
     window.setAudienceTab = function(tab) {
       state.audienceTab = tab;
       if (tab === 'post' && state.audienceStudent) {
-        const room = getRooms().find(r => r.id === state.audienceRoomId);
+        const room = getAudienceRoomObj(state.audienceRoomId);
         const prevPost = room?.postVotes?.[state.audienceStudent.studentId];
         if (prevPost && !state.audiencePostDraft.choice) {
           state.audiencePostDraft = { choice: prevPost.choice, reason: prevPost.reason || '' };
@@ -2179,16 +2307,22 @@
 
     window.submitPreVote = function(roomId, choice) {
       if (!state.audienceStudent) return;
-      const room = getRooms().find(r => r.id === roomId);
+      const room = getAudienceRoomObj(roomId);
       const labels = getSideLabels(room);
       const { studentId, studentName } = state.audienceStudent;
+      const voteEntry = { studentId, studentName, choice, updatedAt: new Date().toISOString() };
+
       updateRoom(roomId, r => ({
         ...r,
-        preVotes: {
-          ...(r.preVotes || {}),
-          [studentId]: { studentId, studentName, choice, updatedAt: new Date().toISOString() }
-        }
+        preVotes: { ...(r.preVotes || {}), [studentId]: voteEntry }
       }));
+      if (state.audienceRoomMeta && state.audienceRoomMeta.id === roomId) {
+        state.audienceRoomMeta = {
+          ...state.audienceRoomMeta,
+          preVotes: { ...(state.audienceRoomMeta.preVotes || {}), [studentId]: voteEntry }
+        };
+      }
+      postVoteToSheet({ roomId, stageType: 'pre', studentId, studentName, choice, reason: '' });
       showToast(`사전 입장(${choice === 'pro' ? labels.pro : labels.con})이 기록되었습니다.`);
       render();
     };
@@ -2196,7 +2330,7 @@
     window.submitPostVote = function(e, roomId) {
       e.preventDefault();
       if (!state.audienceStudent) return;
-      const room = getRooms().find(r => r.id === roomId);
+      const room = getAudienceRoomObj(roomId);
       const labels = getSideLabels(room);
       const choice = state.audiencePostDraft.choice;
       const reason = (state.audiencePostDraft.reason || document.getElementById('post-reason')?.value || '').trim();
@@ -2205,23 +2339,27 @@
         return;
       }
       const { studentId, studentName } = state.audienceStudent;
-      updateRoom(roomId, r => {
-        const prevCount = r.postVotes?.[studentId]?.submitCount || (r.postVotes?.[studentId] ? 1 : 0);
-        return {
-          ...r,
-          postVotes: {
-            ...(r.postVotes || {}),
-            [studentId]: {
-              studentId,
-              studentName,
-              choice,
-              reason,
-              submitCount: prevCount + 1,
-              updatedAt: new Date().toISOString()
-            }
-          }
+      const prevCount = room?.postVotes?.[studentId]?.submitCount || (room?.postVotes?.[studentId] ? 1 : 0);
+      const voteEntry = {
+        studentId,
+        studentName,
+        choice,
+        reason,
+        submitCount: prevCount + 1,
+        updatedAt: new Date().toISOString()
+      };
+
+      updateRoom(roomId, r => ({
+        ...r,
+        postVotes: { ...(r.postVotes || {}), [studentId]: voteEntry }
+      }));
+      if (state.audienceRoomMeta && state.audienceRoomMeta.id === roomId) {
+        state.audienceRoomMeta = {
+          ...state.audienceRoomMeta,
+          postVotes: { ...(state.audienceRoomMeta.postVotes || {}), [studentId]: voteEntry }
         };
-      });
+      }
+      postVoteToSheet({ roomId, stageType: 'post', studentId, studentName, choice, reason });
       state.submittedRoomId = roomId;
       state.showSubmittedModal = true;
       render();
@@ -2297,7 +2435,7 @@
 
       if (state.toast) {
         html += `
-          <div class="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl bg-[#141414] text-white text-xs font-semibold shadow-lg border border-neutral-700">
+          <div class="fixed bottom-4 right-4 z-50 max-w-xs px-4 py-3 rounded-2xl bg-[#141414] text-white text-xs font-semibold shadow-lg border border-neutral-700">
             ${escapeHtml(state.toast)}
           </div>
         `;
@@ -2336,6 +2474,11 @@
     }
 
     render();
+    if (state.view === 'auth') {
+      fetchSheetUsers().then(() => {
+        if (state.view === 'auth') render();
+      });
+    }
   </script>
 </body>
 </html>
