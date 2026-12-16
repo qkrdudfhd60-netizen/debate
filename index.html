@@ -418,6 +418,7 @@
 
     let timerInterval = null;
     let votePollInterval = null;
+    let audienceMetaPollInterval = null;
 
     function startVotePolling(roomId) {
       stopVotePolling();
@@ -436,7 +437,26 @@
       }
     }
 
-    window.addEventListener('beforeunload', stopVotePolling);
+    function startAudienceMetaPolling(roomId) {
+      if (audienceMetaPollInterval) {
+        clearInterval(audienceMetaPollInterval);
+        audienceMetaPollInterval = null;
+      }
+      if (!roomId || !SHEET_API_URL) return;
+      audienceMetaPollInterval = setInterval(() => {
+        if (state.view === 'audience' && state.audienceRoomId === roomId) {
+          syncRoomVotesFromSheet(roomId, true);
+        } else {
+          clearInterval(audienceMetaPollInterval);
+          audienceMetaPollInterval = null;
+        }
+      }, 3000);
+    }
+
+    window.addEventListener('beforeunload', () => {
+      stopVotePolling();
+      if (audienceMetaPollInterval) clearInterval(audienceMetaPollInterval);
+    });
 
     function showToast(msg) {
       state.toast = msg;
@@ -502,7 +522,7 @@
       return {
         id: String(raw.id),
         title: String(raw.title || '제목 없는 토론 방'),
-        motion: String(raw.motion || '토론 논제를 입력해 주세요.'),
+        motion: String(raw.motion || ''),
         preset: presetKey,
         proLabel: String(raw.proLabel || '찬성'),
         conLabel: String(raw.conLabel || '반대'),
@@ -549,6 +569,10 @@
       return {
         ...older,
         ...newer,
+        motion: newer.motion || older.motion || '',
+        title: newer.title || older.title || '제목 없는 토론 방',
+        proLabel: newer.proLabel || older.proLabel || '찬성',
+        conLabel: newer.conLabel || older.conLabel || '반대',
         folderId: a.folderId || newer.folderId || older.folderId || '',
         createdAt: new Date(Math.min(aCreated, bCreated)).toISOString(),
         ownerId: newer.ownerId || older.ownerId,
@@ -607,7 +631,7 @@
 
       try {
         const controller = new AbortController();
-        const tid = setTimeout(() => controller.abort(), 2200);
+        const tid = setTimeout(() => controller.abort(), 5000);
         const url = `${SHEET_API_URL}?mode=rooms&userId=${encodeURIComponent(userId)}`;
         const res = await fetch(url, { signal: controller.signal });
         clearTimeout(tid);
@@ -647,7 +671,7 @@
       return Array.from(map.values());
     }
 
-    async function fetchSheetUsers(timeoutMs = 1500) {
+    async function fetchSheetUsers(timeoutMs = 2500) {
       const localUsers = getCachedUsers();
       if (!SHEET_API_URL) return localUsers;
       try {
@@ -690,7 +714,7 @@
       }
       try {
         const controller = new AbortController();
-        const tid = setTimeout(() => controller.abort(), 2500);
+        const tid = setTimeout(() => controller.abort(), 8000);
         const res = await fetch(`${SHEET_API_URL}?roomId=${encodeURIComponent(roomId)}`, { signal: controller.signal });
         clearTimeout(tid);
         if (res.ok) {
@@ -709,16 +733,24 @@
               rooms[idx] = merged;
               saveJSON(STORAGE_KEYS.ROOMS, rooms);
               if (state.audienceRoomMeta && state.audienceRoomMeta.id === roomId) {
-                state.audienceRoomMeta = merged;
+                state.audienceRoomMeta = mergeRoomRecords(state.audienceRoomMeta, merged);
               }
-            } else if (data.room && data.room.motion) {
+            } else if (data.room && (data.room.motion || data.room.title)) {
               const norm = normalizeRoomObj({
                 ...remoteRoom,
                 preVotes: data.preVotes || {},
                 postVotes: data.postVotes || {}
               });
               if (norm) {
-                state.audienceRoomMeta = norm;
+                state.audienceRoomMeta = mergeRoomRecords(state.audienceRoomMeta, norm);
+              }
+            } else {
+              if (state.audienceRoomMeta && state.audienceRoomMeta.id === roomId) {
+                state.audienceRoomMeta = {
+                  ...state.audienceRoomMeta,
+                  preVotes: { ...(state.audienceRoomMeta.preVotes || {}), ...(data.preVotes || {}) },
+                  postVotes: { ...(state.audienceRoomMeta.postVotes || {}), ...(data.postVotes || {}) }
+                };
               }
             }
           }
@@ -771,7 +803,19 @@
     function getAudienceUrl(roomId, stageType = 'pre') {
       const base = window.location.href.split('#')[0].split('?')[0];
       const stage = stageType === 'post' ? 'post' : 'pre';
-      return `${base}?room=${encodeURIComponent(roomId)}&view=audience&stage=${stage}`;
+      const room = getRooms().find(r => r.id === roomId);
+      const params = new URLSearchParams({
+        room: roomId,
+        view: 'audience',
+        stage
+      });
+      if (room) {
+        if (room.motion) params.set('motion', room.motion);
+        if (room.proLabel) params.set('pro', room.proLabel);
+        if (room.conLabel) params.set('con', room.conLabel);
+        if (room.preLocked) params.set('locked', '1');
+      }
+      return `${base}?${params.toString()}`;
     }
 
     function renderCleanQrCode(containerEl, text, sizePx) {
@@ -900,6 +944,10 @@
       let roomId = params.get('room');
       let view = params.get('view');
       let stage = params.get('stage');
+      let motionParam = params.get('motion') || '';
+      let proParam = params.get('pro') || '';
+      let conParam = params.get('con') || '';
+      let lockedParam = params.get('locked') === '1';
 
       if (!roomId && window.location.hash) {
         const hashStr = window.location.hash.replace(/^#/, '');
@@ -907,6 +955,10 @@
         roomId = hp.get('room');
         view = hp.get('view');
         stage = hp.get('stage');
+        motionParam = hp.get('motion') || motionParam;
+        proParam = hp.get('pro') || proParam;
+        conParam = hp.get('con') || conParam;
+        lockedParam = hp.get('locked') === '1' || lockedParam;
       }
 
       if (roomId && view === 'audience') {
@@ -916,15 +968,16 @@
         state.audienceRoomMeta = existing || {
           id: roomId,
           title: '',
-          motion: '',
-          proLabel: '찬성',
-          conLabel: '반대',
-          preLocked: false,
+          motion: motionParam,
+          proLabel: proParam || '찬성',
+          conLabel: conParam || '반대',
+          preLocked: lockedParam,
           preVotes: {},
           postVotes: {}
         };
         state.view = 'audience';
         syncRoomVotesFromSheet(roomId, true);
+        startAudienceMetaPolling(roomId);
       }
     }
 
@@ -1484,7 +1537,7 @@
                             </span>
                           </div>
                           <h2 class="text-base font-bold text-neutral-900 mb-1.5 break-words">${escapeHtml(r.title)}</h2>
-                          <p class="text-sm text-neutral-600 leading-relaxed mb-3 break-words">“${escapeHtml(r.motion)}”</p>
+                          <p class="text-sm text-neutral-600 leading-relaxed mb-3 break-words">“${escapeHtml(r.motion || '토론 논제 미입력')}”</p>
                           <div class="text-[11px] text-neutral-400 tabular-nums mb-3">
                             청중 참여 ${stats.participantCount}명 · 사후 의견 ${stats.opinionCount}명
                           </div>
@@ -1605,7 +1658,7 @@
                   토론 논제
                 </div>
                 <h1 class="text-lg sm:text-3xl font-extrabold text-neutral-950 leading-snug max-w-4xl mx-auto break-words">
-                  “${escapeHtml(room.motion)}”
+                  “${escapeHtml(room.motion || '토론 논제를 입력해 주세요.')}”
                 </h1>
                 <div class="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-neutral-500">
                   <span>사회자: <strong class="text-neutral-800">${escapeHtml(room.moderator || '미지정')}</strong></span>
@@ -2035,7 +2088,7 @@
           <div id="report-capture-area" class="bg-white rounded-3xl border border-[#E7E1DA] p-5 sm:p-8 space-y-6">
             <div class="border-b border-[#EFEAE4] pb-4">
               <div class="text-xs font-bold text-[#9C5A32]">토론 논제</div>
-              <h3 class="text-lg sm:text-xl font-extrabold text-neutral-950 mt-1 break-words">“${escapeHtml(room.motion)}”</h3>
+              <h3 class="text-lg sm:text-xl font-extrabold text-neutral-950 mt-1 break-words">“${escapeHtml(room.motion || '토론 논제 미입력')}”</h3>
               <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-600">
                 <span>사회자: <strong>${escapeHtml(room.moderator || '-')}</strong></span>
                 <span>${escapeHtml(labels.pro)} 측: <strong>${escapeHtml((room.proSpeakers || []).join(', ') || '-')}</strong></span>
@@ -2785,6 +2838,8 @@
       state.activeRoomTab = 'timer';
       state.activeQrTab = 'pre';
       state.view = 'room';
+      const roomObj = getRooms().find(r => r.id === roomId);
+      if (roomObj) syncRoomToSheet(roomObj);
       render();
       syncRoomVotesFromSheet(roomId, true);
       startVotePolling(roomId);
@@ -2851,12 +2906,14 @@
     window.openAudiencePreview = function(roomId, stageType = 'pre') {
       stopVotePolling();
       const room = getRooms().find(r => r.id === roomId);
+      if (room) syncRoomToSheet(room);
       state.audienceRoomId = roomId;
       state.audienceStageParam = stageType === 'post' ? 'post' : 'pre';
       state.audienceRoomMeta = room || state.audienceRoomMeta;
       state.view = 'audience';
       render();
       syncRoomVotesFromSheet(roomId, true);
+      startAudienceMetaPolling(roomId);
     };
 
     window.exitAudienceToRoom = function(roomId) {
