@@ -417,6 +417,26 @@
     };
 
     let timerInterval = null;
+    let votePollInterval = null;
+
+    function startVotePolling(roomId) {
+      stopVotePolling();
+      if (!roomId || !SHEET_API_URL) return;
+      votePollInterval = setInterval(() => {
+        if (state.view === 'room' && state.selectedRoomId === roomId && !state.syncingReport) {
+          syncRoomVotesFromSheet(roomId, true);
+        }
+      }, 4000);
+    }
+
+    function stopVotePolling() {
+      if (votePollInterval) {
+        clearInterval(votePollInterval);
+        votePollInterval = null;
+      }
+    }
+
+    window.addEventListener('beforeunload', stopVotePolling);
 
     function showToast(msg) {
       state.toast = msg;
@@ -670,7 +690,7 @@
       }
       try {
         const controller = new AbortController();
-        const tid = setTimeout(() => controller.abort(), 2200);
+        const tid = setTimeout(() => controller.abort(), 2500);
         const res = await fetch(`${SHEET_API_URL}?roomId=${encodeURIComponent(roomId)}`, { signal: controller.signal });
         clearTimeout(tid);
         if (res.ok) {
@@ -680,10 +700,11 @@
             const idx = rooms.findIndex(r => r.id === roomId);
             const remoteRoom = data.room ? { ...data.room, id: roomId } : { id: roomId };
             if (idx !== -1) {
-              const merged = mergeRoomRecords(rooms[idx], {
+              const currentLocal = normalizeRoomObj(rooms[idx]);
+              const merged = mergeRoomRecords(currentLocal, {
                 ...remoteRoom,
-                preVotes: data.preVotes || {},
-                postVotes: data.postVotes || {}
+                preVotes: { ...(currentLocal.preVotes || {}), ...(data.preVotes || {}) },
+                postVotes: { ...(currentLocal.postVotes || {}), ...(data.postVotes || {}) }
               });
               rooms[idx] = merged;
               saveJSON(STORAGE_KEYS.ROOMS, rooms);
@@ -1993,7 +2014,7 @@
           <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-3xl border border-[#E7E1DA] p-5">
             <div>
               <h2 class="text-lg font-bold text-neutral-900">토론 결과 리포트</h2>
-              <p class="text-xs text-neutral-500">구글 시트와 동기화하여 청중 사전·사후 투표 및 의견 전환율을 집계합니다.</p>
+              <p class="text-xs text-neutral-500">구글 시트와 자동 동기화(4초 간격)되어 청중 사전·사후 투표 및 의견 전환율을 실시간으로 집계합니다.</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button type="button" onclick="syncRoomVotesFromSheet('${room.id}', false)" ${state.syncingReport ? 'disabled' : ''}
@@ -2343,6 +2364,7 @@
       if (user) {
         goDashboard();
       } else {
+        stopVotePolling();
         state.view = 'auth';
         state.authTab = 'login';
         render();
@@ -2568,6 +2590,7 @@
     };
 
     window.logout = function() {
+      stopVotePolling();
       localStorage.removeItem(STORAGE_KEYS.SESSION);
       state.view = 'auth';
       state.selectedRoomId = null;
@@ -2741,6 +2764,7 @@
       state.selectedRoomId = newRoom.id;
       state.activeRoomTab = 'settings';
       state.view = 'room';
+      startVotePolling(newRoom.id);
       showToast('새 토론 방이 생성되었습니다.');
     };
 
@@ -2749,6 +2773,7 @@
       saveJSON(STORAGE_KEYS.ROOMS, rooms);
       postVoteToSheet({ type: 'deleteRoom', roomId });
       if (state.selectedRoomId === roomId) {
+        stopVotePolling();
         state.selectedRoomId = null;
         state.view = 'dashboard';
       }
@@ -2762,9 +2787,11 @@
       state.view = 'room';
       render();
       syncRoomVotesFromSheet(roomId, true);
+      startVotePolling(roomId);
     };
 
     window.goDashboard = async function() {
+      stopVotePolling();
       state.view = 'dashboard';
       render();
       const user = getCurrentUser();
@@ -2822,6 +2849,7 @@
     };
 
     window.openAudiencePreview = function(roomId, stageType = 'pre') {
+      stopVotePolling();
       const room = getRooms().find(r => r.id === roomId);
       state.audienceRoomId = roomId;
       state.audienceStageParam = stageType === 'post' ? 'post' : 'pre';
@@ -2836,6 +2864,8 @@
       state.activeRoomTab = 'timer';
       state.view = 'room';
       render();
+      syncRoomVotesFromSheet(roomId, true);
+      startVotePolling(roomId);
     };
 
     window.closeSubmittedModal = function() {
@@ -2851,7 +2881,8 @@
         state.activeRoomTab = targetTab === 'report' ? 'report' : 'timer';
         state.view = 'room';
         render();
-        if (targetTab === 'report') syncRoomVotesFromSheet(roomId, false);
+        syncRoomVotesFromSheet(roomId, targetTab !== 'report');
+        startVotePolling(roomId);
       } else {
         state.selectedRoomId = roomId;
         state.activeRoomTab = targetTab === 'report' ? 'report' : 'timer';
@@ -3111,7 +3142,15 @@
           preVotes: { ...(state.audienceRoomMeta.preVotes || {}), [studentId]: voteEntry }
         };
       }
-      postVoteToSheet({ roomId, stageType: 'pre', studentId, studentName, choice, reason: '' });
+      postVoteToSheet({
+        type: 'vote',
+        roomId,
+        stageType: 'pre',
+        studentId,
+        studentName,
+        choice,
+        reason: ''
+      });
       showToast(`사전 입장(${choice === 'pro' ? labels.pro : labels.con})이 기록되었습니다.`);
       render();
     };
@@ -3148,7 +3187,15 @@
           postVotes: { ...(state.audienceRoomMeta.postVotes || {}), [studentId]: voteEntry }
         };
       }
-      postVoteToSheet({ roomId, stageType: 'post', studentId, studentName, choice, reason });
+      postVoteToSheet({
+        type: 'vote',
+        roomId,
+        stageType: 'post',
+        studentId,
+        studentName,
+        choice,
+        reason
+      });
       state.submittedRoomId = roomId;
       state.showSubmittedModal = true;
       render();
