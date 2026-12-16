@@ -438,20 +438,26 @@
     }
 
     function startAudienceMetaPolling(roomId) {
-      if (audienceMetaPollInterval) {
-        clearInterval(audienceMetaPollInterval);
-        audienceMetaPollInterval = null;
-      }
-      if (!roomId || !SHEET_API_URL) return;
-      audienceMetaPollInterval = setInterval(() => {
-        if (state.view === 'audience' && state.audienceRoomId === roomId) {
-          syncRoomVotesFromSheet(roomId, true);
-        } else {
-          clearInterval(audienceMetaPollInterval);
-          audienceMetaPollInterval = null;
-        }
-      }, 3000);
+  if (audienceMetaPollInterval) {
+    clearInterval(audienceMetaPollInterval);
+    audienceMetaPollInterval = null;
+  }
+  if (!roomId || !SHEET_API_URL) return;
+
+  // 이미 논제가 있으면 추가 폴링 불필요
+  const currentMeta = getAudienceRoomObj(roomId);
+  if (currentMeta && (currentMeta.motion || '').trim()) return;
+
+  audienceMetaPollInterval = setInterval(() => {
+    const latest = getAudienceRoomObj(roomId);
+    if (state.view === 'audience' && state.audienceRoomId === roomId && !(latest && (latest.motion || '').trim())) {
+      syncRoomVotesFromSheet(roomId, true);
+    } else {
+      clearInterval(audienceMetaPollInterval);
+      audienceMetaPollInterval = null;
     }
+  }, 3000);
+}
 
     window.addEventListener('beforeunload', () => {
       stopVotePolling();
@@ -757,8 +763,11 @@
         }
       } catch {}
       state.syncingReport = false;
-      render();
-    }
+      const activeTag = document.activeElement?.tagName;
+      const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+      if (!isTyping) {
+        render();
+      }
 
     function formatTime(sec) {
       const safe = Math.max(0, Math.floor(sec || 0));
